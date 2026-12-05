@@ -89,7 +89,8 @@ export function parseDate(token: string): string | null {
 // ---- finders ----------------------------------------------------------------------------------------
 
 type Ctx = { lines: string[] };
-type Part = { name: string; optional?: boolean; find: (ctx: Ctx) => Hit | null };
+/** `note`: why a part is not read from the text (a constant), shown in the Guide's field reference too. */
+type Part = { name: string; optional?: boolean; note?: string; find: (ctx: Ctx) => Hit | null };
 type DateFinder = (ctx: Ctx) => DateHit | null;
 
 function label(name: string, re: RegExp, optional = false): Part {
@@ -139,7 +140,7 @@ function column(name: string, header: RegExp, index: number): Part {
 }
 
 function constant(name: string, cents: Cents, note: string): Part {
-  return { name, find: () => ({ part: name, cents, text: '', line: 0, note }) };
+  return { name, note, find: () => ({ part: name, cents, text: '', line: 0, note }) };
 }
 
 /** The first of the finders that finds something (e.g. Capital One's minimum: the column, else a label). */
@@ -366,6 +367,23 @@ export const FIELD_LABELS: Record<FieldKey, string> = {
 };
 
 export const DATE_LABELS: Record<DateKey, string> = { closingDate: 'Statement Closing Date', dueDate: 'Payment Due Date' };
+
+/** One statement label a field is read from (or a constant with its note); the Guide's field reference lists them. */
+export type FieldSource = { name: string; optional: boolean; note?: string };
+
+/**
+ * The labels each issuer reads a field from, in the order of ISSUERS; `parts` null = the issuer has no own label for it
+ * (the Statement Balance is then the New Balance). Read from the same table the parser runs, so the Guide cannot drift.
+ */
+export function fieldSources(key: FieldKey): Array<{ bank: string; parts: FieldSource[] | null }> {
+  return ISSUERS.map(issuer => {
+    const parts = issuer.fields[key as keyof Issuer['fields']];
+    return { bank: issuer.bank, parts: parts ? parts.map(p => ({ name: p.name, optional: !!p.optional, ...(p.note ? { note: p.note } : {}) })) : null };
+  });
+}
+
+/** The banks whose statements may print "Payment Not Required" in place of the due date. */
+export const noPaymentBanks = (): string[] => ISSUERS.filter(i => !!i.noPayment).map(i => i.bank);
 
 export function detectIssuer(text: string): Issuer | null {
   const page1 = text.split('\f')[0];

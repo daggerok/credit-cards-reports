@@ -9,6 +9,7 @@
 //   A report: the two scenarios (minimum by the due date = no Late Fee, statement balance = no interest),
 //   calendar reminders 3 days and 1 day before the due date, and the parsed raw data with the balance check
 //   (Previous - Payments & Credits + Purchases & Charges + Fees + Interest = New Balance, to the cent)
+// 📖 opens the Guide (Guide.tsx): how the page works and the field reference read from the parser's own table.
 // Same page as fidelity-reports (Stocks look, Tailwind 4, Input / Output tabs, the same file loading); nothing
 // is uploaded. Unlike fidelity-reports the loaded files stay over a reload: the name and the text of each one
 // are kept in localStorage of this browser (src/store.ts) and parsed again on the next visit; Clear forgets them.
@@ -19,6 +20,8 @@ import { addDays, buildIcs, googleUrl, outlookUrl, reminderFor, REMIND_DAYS_BEFO
 import { DATE_LABELS, FIELD_LABELS, parseStatement, UnknownIssuerError, type DateKey, type FieldKey, type Statement } from './parser';
 import { cardLabel, daysBetween, dueTotal, formatDate, formatMoney, isAhead, reminderMissing, scenarios, todayIso, upcoming, type RemindAmount } from './report';
 import { fromSaved, toSaved } from './store';
+import { Guide } from './Guide';
+import { GuideButton, ICON_BUTTON } from './IconButtons';
 
 // ---- 1. Storage (the view, like fidelity-reports, and the files read) ----------------------------------
 
@@ -411,6 +414,8 @@ function App() {
   const [status, setStatus] = useState(() => (entries.length ? `${entries.length} file${entries.length === 1 ? '' : 's'} from the last visit` : ''));
   const [dragging, setDragging] = useState(false);
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
+  const [guideOpen, setGuideOpen] = useState(false);
+  const closeGuide = useCallback(() => setGuideOpen(false), []);
   const fileInput = useRef<HTMLInputElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const topPanels = useRef<HTMLDivElement>(null);
@@ -568,7 +573,8 @@ function App() {
                 <span className="whitespace-nowrap bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 text-sm font-semibold px-3.5 py-1.5 rounded-full border border-blue-200 dark:border-blue-500/30" title={`${validated} of ${statements.length} statements validated`}>
                   {entries.length} file{entries.length === 1 ? '' : 's'}
                 </span>
-                <button type="button" onClick={toggleTheme} className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 transition text-base leading-none" title="Toggle Theme">{dark ? '☀️' : '🌙'}</button>
+                <GuideButton open={guideOpen} onOpen={() => setGuideOpen(true)} />
+                <button type="button" onClick={toggleTheme} className={ICON_BUTTON} title="Toggle Theme">{dark ? '☀️' : '🌙'}</button>
               </div>
             </nav>
 
@@ -621,6 +627,7 @@ function App() {
         </footer>
       </div>
 
+      <Guide open={guideOpen} onClose={closeGuide} />
       {dragging ? <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-blue-600/20 backdrop-blur-sm text-2xl font-semibold text-blue-700 dark:text-blue-300 pointer-events-none">Drop PDF statements to load them</div> : null}
     </>
   );
