@@ -4,6 +4,14 @@ Credit card statements (PDF) read in the browser with no AI: fixed label pattern
 
 Live: https://daggerok.github.io/credit-cards-reports/
 
+## Как пользоваться
+
+1. Открой https://daggerok.github.io/credit-cards-reports/
+2. Нажми **Load files** или перетащи PDF-выписки на страницу: всё читается в браузере, ничего не загружается на сервер
+3. **Output**: в **All** ближайшие платежи и отчёт по каждой карте; ✓ VALIDATED значит, что баланс сошёлся до цента
+4. Добавь напоминания в календарь: **Add all payments to calendar** или кнопки в отчёте
+5. 📖 в правом верхнем углу: гайд по странице и справочник полей с подписями каждого банка, с поиском
+
 ## Using the app
 
 - **Load files** (or drop PDF files on the page): every file is read with pdf.js and parsed right away; more loads add files, a file with the same name is replaced, **Clear** forgets them
@@ -18,6 +26,7 @@ Live: https://daggerok.github.io/credit-cards-reports/
   - **Parsed raw data & math check**: every field, the parts it sums and the line each one came from, and the check (open by default when it fails)
 - **Remind to pay**: the amount in the reminders, the statement balance (no interest) or the minimum (no Late Fee)
 - **Add all payments to calendar**: one `.ics` with every upcoming payment (due dates already past are left out; statements whose due date or amount was not found are left out and counted in the status line)
+- **📖 Guide**: how the page works and the field reference (every date and amount with the statement label each issuer reads it from, generated from the parser's own table), one search over both; ✕, Esc or a press outside closes it
 - Nothing leaves the browser: the loaded files stay in localStorage of this site (the name and the text lines of each PDF, parsed again on the next visit, so a parser fix applies to them too) until **Clear**; the theme, the main tab and the reminder amount are kept the same way. A PDF that could not be read is not kept. When the storage is full or off the status line says so and the files live until the reload
 
 ## Math verification
@@ -68,6 +77,7 @@ Layout (same shape as fidelity-reports):
 - `src/index.html`, `src/index.css`, `src/main.tsx`, `src/favicon.ico`: the page, React and Tailwind 4 in the fidelity-reports look (Input / Output tabs, file loading, drop on the page)
 - `src/parser.ts`: the issuers and the engine, pure; `src/report.ts`: scenarios and the upcoming list; `src/calendar.ts`: `.ics` and the Google and Outlook links
 - `src/pdf.ts`: pdf.js in the browser, imported lazily by `main.tsx` with the first file (its own Parcel bundle, so the page loads about 266 kB of script instead of 724 kB); every file is read in one shared pdf.js worker, at most 3 at a time (`src/limit.ts`); `scripts/copy-worker.ts` copies the prebuilt pdf.js worker into `dist/` (bundled by Parcel it breaks)
+- `src/Guide.tsx`, `src/guide-data.ts`: the 📖 Guide window and its topics, search and field reference (built from `ISSUERS` and the labels of `src/parser.ts`); `src/Zoom.tsx` is the modal window (from fundamentals), `src/IconButtons.tsx` the top panel's icon buttons
 - `src/store.ts`: the loaded files kept over a reload (name and text, checked field by field when read back)
 - `scripts/check-private.ts`: the guard; `scripts/extract-text.ts`: the text of a PDF for writing a parser
 
