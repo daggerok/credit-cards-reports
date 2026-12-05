@@ -74,6 +74,19 @@ export function reminderMissing(s: Statement, mode: RemindAmount): string[] {
   return missing;
 }
 
+/**
+ * Where a statement stands against `today` (yyyy-mm-dd, passed in so a test pins the day and the page passes the real one):
+ * `unknown` no due date found, `nothing` nothing to pay (Payment Not Required or a balance of $0.00 or less),
+ * `overdue` the due date is before today, `today` due today, `upcoming` due later.
+ */
+export type PaymentState = 'unknown' | 'nothing' | 'overdue' | 'today' | 'upcoming';
+export function paymentState(s: Statement, today: string): PaymentState {
+  if (!s.dueDate) return s.noPayment ? 'nothing' : 'unknown';
+  if (s.dueDate < today) return 'overdue';
+  if (s.statementBalance !== null && s.statementBalance <= 0) return 'nothing';
+  return s.dueDate === today ? 'today' : 'upcoming';
+}
+
 /** Due today or later; false for a statement whose due date was not found. */
 export const isAhead = (s: Statement, today: string): boolean => !!s.dueDate && s.dueDate >= today;
 

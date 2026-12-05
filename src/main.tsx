@@ -18,7 +18,8 @@ import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type Rea
 import { createRoot } from 'react-dom/client';
 import { addDays, buildIcs, googleUrl, outlookUrl, reminderFor, REMIND_DAYS_BEFORE } from './calendar';
 import { DATE_LABELS, FIELD_LABELS, parseStatement, UnknownIssuerError, type DateKey, type FieldKey, type Statement } from './parser';
-import { cardLabel, daysBetween, dueTotal, formatDate, formatMoney, isAhead, reminderMissing, scenarios, todayIso, upcoming, type RemindAmount } from './report';
+import { emptyStateText } from './empty-state';
+import { cardLabel, daysBetween, dueTotal, formatDate, formatMoney, isAhead, paymentState, reminderMissing, scenarios, todayIso, upcoming, type RemindAmount } from './report';
 import { fromSaved, toSaved } from './store';
 import { Guide } from './Guide';
 import { GuideButton, ICON_BUTTON } from './IconButtons';
@@ -148,7 +149,7 @@ function Fact({ label, value, sub, strong = false }: { label: string; value: str
 // ---- 4. A report: actionable summary + parsed raw data ------------------------------------------------
 
 function CalendarButtons({ s, remind, today }: { s: Statement; remind: RemindAmount; today: string }) {
-  const past = !!s.dueDate && s.dueDate < today;
+  const past = paymentState(s, today) === 'overdue';
   const reminder = past ? null : reminderFor(s, remind);
   const off = !reminder;
   const missing = reminder || past ? [] : reminderMissing(s, remind);
@@ -256,7 +257,7 @@ function ReportCard({ entry, remind, today }: { entry: Entry; remind: RemindAmou
   }
   const s = entry.statement;
   const sc = scenarios(s);
-  const past = !!s.dueDate && s.dueDate < today;
+  const past = paymentState(s, today) === 'overdue';
   return (
     <article className={`${PANEL} p-4 space-y-4`}>
       <header className="flex flex-wrap items-start justify-between gap-2">
@@ -390,12 +391,13 @@ function Message({ children }: { children: ReactNode }) {
 }
 
 function EmptyState({ onLoad }: { onLoad: () => void }) {
+  const text = emptyStateText();
   return (
     <div className="p-6 sm:p-10">
       <button type="button" onClick={onLoad} className="w-full rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-slate-800 transition px-6 py-12 text-center">
-        <div className="dz-label text-lg font-semibold text-slate-700 dark:text-slate-200">Drop credit card statements (PDF) here or click to load them</div>
-        <div className="mt-2 text-sm text-slate-500 dark:text-slate-400">Chase (Freedom, Amazon Prime Visa), Capital One (Savor, Quicksilver), Citi, Bank of America, American Express, Apple Card</div>
-        <div className="mt-1 text-xs text-slate-400 dark:text-slate-500">Read in your browser with pdf.js and fixed patterns, no AI: nothing is uploaded or kept after a reload</div>
+        <div className="dz-label text-lg font-semibold text-slate-700 dark:text-slate-200">{text.title}</div>
+        <div className="mt-2 text-sm text-slate-500 dark:text-slate-400">{text.issuers}</div>
+        <div className="mt-1 text-xs text-slate-400 dark:text-slate-500">{text.privacy}</div>
       </button>
     </div>
   );

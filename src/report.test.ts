@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import { FIXTURES } from './fixtures';
 import { parseStatement } from './parser';
-import { cardLabel, daysBetween, dueTotal, formatDate, formatMoney, reminderAmount, reminderMissing, scenarios, upcoming } from './report';
+import { cardLabel, daysBetween, dueTotal, formatDate, formatMoney, reminderAmount, paymentState, reminderMissing, scenarios, todayIso, upcoming } from './report';
 
 const chase = parseStatement('chase.pdf', FIXTURES.chase);
 
@@ -96,5 +96,37 @@ describe('reminders and the upcoming list', () => {
     expect(dueTotal(list.slice(0, 1), 'minimumPayment', today)).toEqual({ cents: 4000, unknown: 0 });
     expect(dueTotal([{ ...chase, dueDate: null, statementBalance: -100 }], 'statementBalance', today)).toEqual({ cents: 0, unknown: 0 });
     expect(dueTotal([{ ...chase, dueDate: null, noPayment: true, statementBalance: 0 }], 'statementBalance', today)).toEqual({ cents: 0, unknown: 0 });
+  });
+});
+
+describe('paymentState against a pinned today', () => {
+  // no test reads the clock: "today" is always an argument, so these never go stale
+  const today = '2026-10-18';
+  const at = (dueDate: string | null, over: Partial<typeof chase> = {}) => ({ ...chase, dueDate, ...over });
+  test('due in the future', () => {
+    expect(paymentState(at('2026-10-19'), today)).toBe('upcoming');
+    expect(paymentState(at('2026-11-01'), today)).toBe('upcoming');
+  });
+  test('due today is not overdue', () => {
+    expect(paymentState(at(today), today)).toBe('today');
+  });
+  test('overdue the day after the due date', () => {
+    expect(paymentState(at('2026-10-17'), today)).toBe('overdue');
+    expect(paymentState(at('2026-10-17'), '2026-10-17')).toBe('today');
+  });
+  test('paid or nothing to pay: a $0.00 balance, or Payment Not Required without a date', () => {
+    expect(paymentState(at('2026-11-01', { statementBalance: 0 }), today)).toBe('nothing');
+    expect(paymentState(at(null, { noPayment: true, statementBalance: 0, minimumPayment: 0 }), today)).toBe('nothing');
+  });
+  test('a missing due date is unknown, never nothing to pay', () => {
+    expect(paymentState(at(null), today)).toBe('unknown');
+  });
+  test('the same statement changes state only because the pinned day moves', () => {
+    const s = at('2026-11-01');
+    expect([ '2026-10-31', '2026-11-01', '2026-11-02' ].map(d => paymentState(s, d))).toEqual(['upcoming', 'today', 'overdue']);
+  });
+  test('todayIso takes the clock as an input', () => {
+    expect(todayIso(new Date(2026, 9, 18, 23, 59))).toBe('2026-10-18');
+    expect(todayIso(new Date(2026, 9, 19, 0, 1))).toBe('2026-10-19');
   });
 });
