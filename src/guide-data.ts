@@ -95,7 +95,9 @@ export function guideTopics(): Topic[] {
       'Nothing is uploaded. The name and the text of each loaded file stay in the storage of this browser and are parsed again on the next visit, so a parser fix applies to them too; Clear forgets them',
       'The theme, the main tab and the reminder amount are kept the same way. Do not load statements on a shared computer',
     ] },
-    { id: 'theme', title: 'Theme', body: ['🌙 and ☀️ switch between the dark and the light theme; the choice is kept in this browser'] },
+    { id: 'theme', title: 'Theme', body: [
+      'The ☀️ or 🌙 button shows the theme in use. A click moves Light, then Dark, then Auto. An A on the icon means Auto: the page follows the theme of your system (macOS, Windows, phone) and changes with it at once, without a reload. The choice is kept in this browser, for this app only',
+    ] },
     { id: 'not-advice', title: 'What the numbers are', body: [
       'Everything is read from your PDFs: the statement and the bank are the final word on what is due and when. This page is not financial advice',
     ] },
