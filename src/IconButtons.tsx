@@ -5,7 +5,7 @@ import { themeIcon, themeTitle, type ThemeMode } from './theme';
 
 export const ICON_BUTTON = 'p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 transition text-base leading-none';
 
-/** 📖 opens the Guide (pattern in-app-guide: after the settings, before the language and the theme) */
+/** 📖 opens the Guide (pattern in-app-guide: right before ⚙️; this app has no ⚙️, so right before the theme) */
 export function GuideButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
   return (
     <button type="button" onClick={onOpen} title="Guide and field reference" aria-label="Guide and field reference" aria-haspopup="dialog"
