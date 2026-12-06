@@ -22,12 +22,12 @@ import { emptyStateText } from './empty-state';
 import { cardLabel, daysBetween, dueTotal, formatDate, formatMoney, isAhead, paymentState, reminderMissing, scenarios, todayIso, upcoming, type RemindAmount } from './report';
 import { fromSaved, toSaved } from './store';
 import { Guide } from './Guide';
-import { GuideButton, ICON_BUTTON } from './IconButtons';
+import { GuideButton, ThemeButton } from './IconButtons';
+import { useTheme } from './useTheme';
 
 // ---- 1. Storage (the view, like fidelity-reports, and the files read) ----------------------------------
 
 const PREFIX = 'credit-cards-reports';
-const THEME_KEY = `${PREFIX}-theme`;
 const VIEW_KEY = `${PREFIX}-view`;
 const FILES_KEY = `${PREFIX}-files`;
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -415,7 +415,7 @@ function App() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState(() => (entries.length ? `${entries.length} file${entries.length === 1 ? '' : 's'} from the last visit` : ''));
   const [dragging, setDragging] = useState(false);
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
+  const theme = useTheme();
   const [guideOpen, setGuideOpen] = useState(false);
   const closeGuide = useCallback(() => setGuideOpen(false), []);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -507,14 +507,6 @@ function App() {
     return () => { window.removeEventListener('resize', fit); observer.disconnect(); };
   });
 
-  const toggleTheme = () => {
-    const next = !dark;
-    document.documentElement.classList.toggle('dark', next);
-    document.documentElement.style.backgroundColor = next ? '#020617' : '#f8fafc';
-    lsSet(THEME_KEY, next ? 'dark' : 'light');
-    setDark(next);
-  };
-
   const validated = statements.filter(s => s.verification.status === 'VALIDATED').length;
   const next = upcoming(statements, today).find(s => isAhead(s, today));
   const undated = statements.filter(s => !s.dueDate && !s.noPayment).length;
@@ -576,7 +568,7 @@ function App() {
                   {entries.length} file{entries.length === 1 ? '' : 's'}
                 </span>
                 <GuideButton open={guideOpen} onOpen={() => setGuideOpen(true)} />
-                <button type="button" onClick={toggleTheme} className={ICON_BUTTON} title="Toggle Theme">{dark ? '☀️' : '🌙'}</button>
+                <ThemeButton theme={theme} />
               </div>
             </nav>
 
