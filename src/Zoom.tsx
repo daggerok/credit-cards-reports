@@ -3,8 +3,9 @@
 // window grows in, with reduced motion asked by the system it simply appears. `tools` sit next to the title. A modal
 // window: the focus moves to ✕, Tab stays inside, and on close the focus goes back to what opened it. The body scrolls
 // under a sticky head, so the title, the tools and ✕ stay in view
-// copied from fundamentals src/ui/Zoom.tsx (itself from accounts src/viewer/ui/Zoom.tsx, pattern cards), its size="text"
-// form only (the reading width of the Guide); no i18n and no growing out of a card here (nothing on this page zooms)
+// copied from accounts src/viewer/ui/Zoom.tsx (pattern zoom-window), its size="wide" form only (owner 2026-12-09: the Guide
+// is full screen): the whole viewport but the gutter (p-4, p-6 from lg up); no i18n and no growing out of a card here (nothing
+// on this page zooms)
 import * as React from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -82,9 +83,9 @@ export function Zoom({ open, title, onClose, children, tools }: { open: boolean;
   if (!mounted) return null;
   // drawn into <body>, above the sticky top panels of the page (z-40)
   return createPortal((
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 lg:p-6" role="dialog" aria-modal="true" aria-label={title}>
       <div ref={back} className="absolute inset-0 bg-slate-950/60" onClick={onClose} />
-      <div ref={panel} className="themed-scroll relative flex max-h-full w-full max-w-3xl flex-col gap-3 overflow-auto rounded-xl border border-slate-200 bg-white px-6 pb-6 pt-5 text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100" style={{ transformOrigin: 'top center' }}>
+      <div ref={panel} className="themed-scroll relative flex h-full max-h-full w-full flex-col gap-3 overflow-auto rounded-xl border border-slate-200 bg-white px-6 pb-6 pt-5 text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100" style={{ transformOrigin: 'top center' }}>
         {/* the head stays in view while the body scrolls under it; a phone: ✕ stays on the title's line, the tools go below */}
         <div className="sticky -top-5 z-10 -mx-6 -mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-white px-6 pb-3 pt-5 dark:border-slate-700 dark:bg-slate-800">
           <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">{title}</h2>

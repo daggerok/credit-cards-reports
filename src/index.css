@@ -57,6 +57,12 @@
     html.dark .busy-overlay{background:rgba(15,23,42,.7);color:#cbd5e1}
     @media (prefers-reduced-motion:reduce){.busy-spinner{animation-duration:2.4s}}
 
+    /* The ⓘ of a table head or a field label (HelpMark.tsx): on a desktop it shows on hover and on a key focus, on a touch screen it always shows */
+    .guide-link{opacity:0;transition:opacity .12s}
+    .guide-host:hover .guide-link,.guide-link:focus-visible,.guide-link[data-tip-open]{opacity:1}
+    @media (hover:none),(pointer:coarse){.guide-link{opacity:1}}
+    @media (prefers-reduced-motion:reduce){.guide-link{transition:none}}
+
     /* Themed scrollbars (same slate palette as Amplify / iShares) */
     .themed-scroll::-webkit-scrollbar{width:10px;height:10px}
     .themed-scroll::-webkit-scrollbar-track{background:transparent}
