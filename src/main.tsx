@@ -22,6 +22,8 @@ import { emptyStateText } from './empty-state';
 import { cardLabel, daysBetween, dueTotal, formatDate, formatMoney, isAhead, paymentState, reminderMissing, scenarios, todayIso, upcoming, type RemindAmount } from './report';
 import { fromSaved, toSaved } from './store';
 import { Guide } from './Guide';
+import { closeGuide, openGuide, useGuideState } from './guide-state';
+import { HelpMark } from './HelpMark';
 import { GuideButton, ThemeButton } from './IconButtons';
 import { useTheme } from './useTheme';
 
@@ -198,14 +200,14 @@ function RawData({ s }: { s: Statement }) {
         <div className="overflow-x-auto themed-scroll">
           <table className="w-full text-left text-xs">
             <thead className="text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              <tr><th className="py-1.5 pr-3">Field</th><th className="py-1.5 pr-3 text-right">Value</th><th className="py-1.5">Parts and where they were found</th></tr>
+              <tr><th className="py-1.5 pr-3"><HelpMark k="rawField">Field</HelpMark></th><th className="py-1.5 pr-3 text-right"><HelpMark k="rawValue">Value</HelpMark></th><th className="py-1.5"><HelpMark k="rawParts">Parts and where they were found</HelpMark></th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-700/50">
               {DATE_ORDER.map(key => {
                 const hit = s.dateHits[key];
                 return (
                   <tr key={key}>
-                    <td className="py-1.5 pr-3 whitespace-nowrap font-medium">{DATE_LABELS[key]}</td>
+                    <td className="py-1.5 pr-3 whitespace-nowrap font-medium"><HelpMark k={key}>{DATE_LABELS[key]}</HelpMark></td>
                     <td className={`py-1.5 pr-3 text-right tabular-nums whitespace-nowrap ${s[key] || hit?.note ? '' : 'text-rose-600 dark:text-rose-400'}`}>{s[key] ? formatDate(s[key]) : hit?.note ?? 'not found'}</td>
                     <td className="py-1.5">{hit ? source(hit.line, hit.text) : null}</td>
                   </tr>
@@ -213,7 +215,7 @@ function RawData({ s }: { s: Statement }) {
               })}
               {FIELD_ORDER.map(key => (
                 <tr key={key}>
-                  <td className="py-1.5 pr-3 whitespace-nowrap font-medium align-top">{FIELD_LABELS[key]}</td>
+                  <td className="py-1.5 pr-3 whitespace-nowrap font-medium align-top"><HelpMark k={key}>{FIELD_LABELS[key]}</HelpMark></td>
                   <td className={`py-1.5 pr-3 text-right tabular-nums whitespace-nowrap align-top ${s[key] === null ? 'text-rose-600 dark:text-rose-400' : ''}`}>{s[key] === null ? 'not found' : formatMoney(s[key])}</td>
                   <td className="py-1.5 space-y-0.5">
                     {s.hits[key].map((h, i) => (
@@ -314,7 +316,7 @@ function Upcoming({ statements, today, onPick }: { statements: Statement[]; toda
       <div className="overflow-x-auto themed-scroll">
         <table className="w-full text-left whitespace-nowrap text-sm">
           <thead className="text-slate-500 dark:text-slate-400 text-xs uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
-            <tr><th className="py-2 pr-4">Payment Due Date</th><th className="py-2 pr-4">When</th><th className="py-2 pr-4">Card</th><th className="py-2 pr-4 text-right">Statement Balance</th><th className="py-2 pr-4 text-right">Minimum</th><th className="py-2">Check</th></tr>
+            <tr><th className="py-2 pr-4"><HelpMark k="dueDate">Payment Due Date</HelpMark></th><th className="py-2 pr-4"><HelpMark k="when">When</HelpMark></th><th className="py-2 pr-4"><HelpMark k="card">Card</HelpMark></th><th className="py-2 pr-4 text-right"><HelpMark k="statementBalance">Statement Balance</HelpMark></th><th className="py-2 pr-4 text-right"><HelpMark k="minimumPayment">Minimum</HelpMark></th><th className="py-2"><HelpMark k="check">Check</HelpMark></th></tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-700/50">
             {list.map(s => {
@@ -367,7 +369,7 @@ function InputView({ entry, search }: { entry: Entry; search: string }) {
   return (
     <table className="w-full text-left whitespace-nowrap">
       <thead className="bg-slate-50 dark:bg-slate-900/95 text-slate-500 dark:text-slate-400 text-xs uppercase tracking-wider border-b border-slate-200 dark:border-slate-700 sticky top-0 z-20 backdrop-blur-sm">
-        <tr><th className="py-3.5 px-4 w-12 text-center">Line</th><th className="py-3.5 px-4 w-12 text-center">Page</th><th className="py-3.5 px-4 w-px">Used for</th><th className="py-3.5 px-4">Text</th></tr>
+        <tr><th className="py-3.5 px-4 w-12 text-center"><HelpMark k="line">Line</HelpMark></th><th className="py-3.5 px-4 w-12 text-center"><HelpMark k="page">Page</HelpMark></th><th className="py-3.5 px-4 w-px"><HelpMark k="usedFor">Used for</HelpMark></th><th className="py-3.5 px-4"><HelpMark k="text">Text</HelpMark></th></tr>
       </thead>
       <tbody className="divide-y divide-slate-100 dark:divide-slate-700/50 text-sm">
         {shown.length ? shown.map(r => {
@@ -416,8 +418,7 @@ function App() {
   const [status, setStatus] = useState(() => (entries.length ? `${entries.length} file${entries.length === 1 ? '' : 's'} from the last visit` : ''));
   const [dragging, setDragging] = useState(false);
   const theme = useTheme();
-  const [guideOpen, setGuideOpen] = useState(false);
-  const closeGuide = useCallback(() => setGuideOpen(false), []);
+  const guideOpen = useGuideState().open;
   const fileInput = useRef<HTMLInputElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const topPanels = useRef<HTMLDivElement>(null);
@@ -567,7 +568,7 @@ function App() {
                 <span className="whitespace-nowrap bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 text-sm font-semibold px-3.5 py-1.5 rounded-full border border-blue-200 dark:border-blue-500/30" title={`${validated} of ${statements.length} statements validated`}>
                   {entries.length} file{entries.length === 1 ? '' : 's'}
                 </span>
-                <GuideButton open={guideOpen} onOpen={() => setGuideOpen(true)} />
+                <GuideButton open={guideOpen} onOpen={() => openGuide()} />
                 <ThemeButton theme={theme} />
               </div>
             </nav>
