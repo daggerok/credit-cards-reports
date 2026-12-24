@@ -49,7 +49,8 @@ export type Topic = { id: string; title: string; body: string[]; titleRu: string
 /** The Russian twin of each topic (same ids, same order of thought; the lists of banks and fields stay as the parser names them). */
 const TOPICS_RU: Record<string, { title: string; body: string[] }> = {
   load: { title: 'Загрузка выписок', body: [
-    'Нажмите Load files или перетащите PDF-выписки на страницу. Каждый файл читается в этом браузере через pdf.js, не больше 3 одновременно; новая загрузка добавляет файлы, а файл с тем же именем заменяет старый',
+    'Нажмите Load files или перетащите PDF-выписки на страницу. Каждый файл читается в этом браузере через pdf.js, не больше 3 одновременно; новая загрузка добавляет файлы',
+    'Каждая выписка показывается и считается один раз: та же выписка, загруженная снова (тот же банк, карта, последние 4 цифры и дата закрытия), заменяет первую, как бы ни назывался файл, а другая с занятым именем файла становится "statement #2.pdf"',
     'PDF с паролем нужно сначала сохранить без пароля. Сканированную выписку (картинку без текста) прочитать нельзя',
   ] },
   issuers: { title: 'Поддерживаемые банки', body: [
@@ -114,7 +115,8 @@ export function guideTopics(): Topic[] {
 function topicsEn(): Pick<Topic, 'id' | 'title' | 'body'>[] {
   return [
     { id: 'load', title: 'Load statements', body: [
-      'Press Load files or drop PDF statements anywhere on the page. Every file is read in this browser with pdf.js, at most 3 at a time; more loads add files and a file with the same name replaces the old one',
+      'Press Load files or drop PDF statements anywhere on the page. Every file is read in this browser with pdf.js, at most 3 at a time; more loads add files',
+      'Each statement is shown and counted once: the same one loaded again (same bank, card, last 4 digits and closing date) replaces the first whatever the file is called, and a different one with a taken file name becomes "statement #2.pdf"',
       'A password-protected PDF has to be saved without the password first. A scanned statement (a picture with no text) cannot be read',
     ] },
     { id: 'issuers', title: 'Supported issuers', body: [
