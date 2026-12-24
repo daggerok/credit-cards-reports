@@ -14,7 +14,7 @@ Live: https://daggerok.github.io/credit-cards-reports/
 
 ## Using the app
 
-- **Load files** (or drop PDF files on the page): every file is read with pdf.js and parsed right away; more loads add files, a file with the same name is replaced, **Clear** forgets them
+- **Load files** (or drop PDF files on the page): every file is read with pdf.js and parsed right away; more loads add files, **Clear** forgets them. Each statement is shown and counted once: the same one loaded again (same bank, card, last 4 digits and closing date) replaces the first whatever the file is called, and a different one with a taken file name becomes `statement #2.pdf`
 - **Input** tab: one sub tab per file with the text lines the parser saw (line, page, text); the lines a field came from are marked with the field name, **Search lines** filters them
 - **Output** tab: **All** shows the upcoming payments (statements whose due date was not found first with a red **Due date not found** badge, then the nearest due date first, past ones greyed, totals of the statement balances and minimums still due; an amount not found shows `?` and makes the total `$X + ?`) and every report; `1`, `2`, ... show one report each
 - A report (one per file):

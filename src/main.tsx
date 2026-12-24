@@ -19,6 +19,7 @@ import { createRoot } from 'react-dom/client';
 import { addDays, buildIcs, googleUrl, outlookUrl, reminderFor, REMIND_DAYS_BEFORE } from './calendar';
 import { DATE_LABELS, FIELD_LABELS, parseStatement, UnknownIssuerError, type DateKey, type FieldKey, type Statement } from './parser';
 import { emptyStateText } from './empty-state';
+import { addFiles, loadStatus, settle, withoutRepeats, type Entry } from './files';
 import { cardLabel, daysBetween, dueTotal, formatDate, formatMoney, isAhead, paymentState, reminderMissing, scenarios, todayIso, upcoming, type RemindAmount } from './report';
 import { fromSaved, toSaved } from './store';
 import { Guide } from './Guide';
@@ -47,7 +48,6 @@ function lsJson(key: string, fallback: any): any {
 }
 
 type MainTab = 'input' | 'output';
-type Entry = { name: string; status: 'parsing' | 'done' | 'error'; text: string; statement?: Statement; error?: string };
 
 const ALL = '__all__';
 const STATUS_TEXT = { VALIDATED: 'VALIDATED', UNVERIFIED: 'PARSING ERROR / UNVERIFIED' } as const;
@@ -82,7 +82,7 @@ async function readEntry(file: File): Promise<Entry> {
 
 /** The files of the last visit, parsed again (so a parser fix applies to them too). */
 function restoreEntries(): Entry[] {
-  return fromSaved(lsJson(FILES_KEY, [])).map(f => parseEntry(f.name, f.text));
+  return withoutRepeats(fromSaved(lsJson(FILES_KEY, [])).map(f => parseEntry(f.name, f.text)));
 }
 
 function download(name: string, text: string, type: string): void {
@@ -410,6 +410,9 @@ function EmptyState({ onLoad }: { onLoad: () => void }) {
 function App() {
   const saved = lsJson(VIEW_KEY, {});
   const [entries, setEntries] = useState<Entry[]>(restoreEntries);
+  // the list as of now, not as of the last render: files finish reading at any moment and each one looks for its twin
+  const latest = useRef(entries);
+  const keep = useCallback((next: Entry[]) => { latest.current = next; setEntries(next); }, []);
   const [mainTab, setMainTab] = useState<MainTab>(saved.mainTab === 'input' ? 'input' : 'output');
   const [remind, setRemind] = useState<RemindAmount>(saved.remind === 'minimum' ? 'minimum' : 'balance');
   const [inputFile, setInputFile] = useState('');
@@ -440,20 +443,27 @@ function App() {
   const loadFiles = useCallback(async (list: FileList | File[]) => {
     const picked = Array.from(list).filter(f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
     if (!picked.length) { setStatus('Only .pdf files can be loaded'); return; }
-    const names = new Set(picked.map(f => f.name));
-    // more loads add files; a file with the same name is replaced
-    setEntries(prev => [...prev.filter(e => !names.has(e.name)), ...picked.map(f => ({ name: f.name, status: 'parsing' as const, text: '' }))]);
-    setInputFile(picked[0].name);
+    // more loads add files; a statement that is in the list already stays there once (src/files.ts)
+    const added = addFiles(latest.current, picked.map(f => f.name));
+    keep(added.entries);
+    setInputFile(added.slots[0].name);
     setStatus(`Reading ${picked.length} file${picked.length === 1 ? '' : 's'}…`);
-    const done = await Promise.all(picked.map(async f => {
+    let repeated = 0;
+    const done = await Promise.all(picked.map(async (f, i) => {
       const entry = await readEntry(f);
-      setEntries(prev => prev.map(e => (e.name === entry.name ? entry : e)));
+      const outcome = settle(latest.current, added.slots[i], entry);
+      keep(outcome.entries);
+      if (outcome.repeated) repeated += 1;
+      const { renamed } = outcome;
+      if (renamed) {
+        const follow = (name: string) => (name === renamed.from ? renamed.to : name);
+        setInputFile(follow);
+        setOutputSheet(follow);
+      }
       return entry;
     }));
-    const failed = done.filter(e => !e.statement).length;
-    const unverified = done.filter(e => e.statement?.verification.status === 'UNVERIFIED').length;
-    setStatus(`${done.length} file${done.length === 1 ? '' : 's'} read${unverified ? `, ${unverified} unverified` : ''}${failed ? `, ${failed} not recognized` : ''}`);
-  }, []);
+    setStatus(loadStatus(done, repeated));
+  }, [keep]);
 
   // statements whose due date or amount was not found get no reminder: say so instead of leaving them out silently
   const leftOut = statements.filter(s => (!s.dueDate || isAhead(s, today)) && reminderMissing(s, remind).length).length;
@@ -591,7 +601,7 @@ function App() {
               <div className="flex flex-wrap items-center gap-1.5 w-full lg:w-auto lg:ml-auto justify-end shrink-0">
                 <input ref={fileInput} type="file" accept=".pdf,application/pdf" multiple hidden onChange={e => { if (e.target.files?.length) void loadFiles(e.target.files); e.target.value = ''; }} />
                 <button type="button" onClick={() => fileInput.current?.click()} className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded-lg text-sm font-medium transition active:scale-95" title="Load credit card statements (PDF), or drop them on the page; more loads add files, the files stay in this browser until Clear">Load files</button>
-                <button type="button" disabled={!entries.length} onClick={() => { setEntries([]); setStatus('Files cleared'); }} className={BTN_SLATE} title="Forget the loaded files (until then they stay in this browser over a reload)">Clear</button>
+                <button type="button" disabled={!entries.length} onClick={() => { keep([]); setStatus('Files cleared'); }} className={BTN_SLATE} title="Forget the loaded files (until then they stay in this browser over a reload)">Clear</button>
                 <button type="button" disabled={!upcomingReminders} onClick={addAllToCalendar}
                   className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded-lg text-sm font-medium transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-600"
                   title={`One .ics file with every upcoming payment: an all-day event on each Payment Due Date with alarms 3 days and 1 day before${leftOutText ? ` (${leftOutText})` : ''}`}>
