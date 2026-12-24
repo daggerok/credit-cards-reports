@@ -151,7 +151,7 @@ function topicsEn(): Pick<Topic, 'id' | 'title' | 'body'>[] {
       `${listText(noPaymentBanks())} may print "Payment Not Required" in place of the due date. With a $0.00 minimum the report says there is nothing to pay instead of a missing date`,
     ] },
     { id: 'calendar', title: 'Calendar reminders', body: [
-      `Apple Calendar / Outlook / iCal (.ics): one all-day event on the ${DATE_LABELS.dueDate} with alarms at 09:00 ${days} before. The Google and Outlook.com links cannot carry alarms, so each one is an event at 09:00 that many days before`,
+      `Apple Calendar / Outlook / iCal (.ics): one all-day event on the ${DATE_LABELS.dueDate} with alarms at 09:00 ${days} before. The Google and Outlook.com links cannot carry alarms, so each one is an event at 09:00 that many days before. A time that has already passed gets no alarm and no link; when both have passed, the report says it is too late and to pay now`,
       'An unverified statement gets ⚠ in the title of its reminder. No reminder when the due date or the amount was not found (the report says which one to look up) or when the due date has passed',
     ] },
     { id: 'remind', title: 'Remind to pay and Add all payments', body: [

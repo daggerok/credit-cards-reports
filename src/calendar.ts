@@ -1,6 +1,6 @@
 /// <reference lib="esnext" />
 // Payment reminders: an .ics file (RFC 5545, one all-day event on the Payment Due Date with alarms at 09:00
-// 3 days and 1 day before it) and links for Google Calendar and Outlook.com. A link cannot carry alarms, so
+// 3 days and 1 day before it; a time that has passed gets no alarm) and links for Google Calendar and Outlook.com. A link cannot carry alarms, so
 // each link creates the reminder itself: an event at 09:00 on the day 3 days (or 1 day) before the due date.
 import type { Statement } from './parser';
 import { cardLabel, formatDate, formatMoney, reminderAmount, scenarios, type RemindAmount } from './report';
@@ -15,6 +15,17 @@ export function addDays(iso: string, days: number): string {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
+
+/**
+ * The reminder days (REMIND_DAYS_BEFORE) whose 09:00 in the viewer's time zone is still ahead of `now`: only those
+ * alarms and links can fire. Empty: it is too late for a reminder.
+ */
+export function pendingDays(dueDate: string, now = new Date()): number[] {
+  return REMIND_DAYS_BEFORE.filter(days => new Date(`${addDays(dueDate, -days)}T${pad(REMIND_HOUR)}:00:00`).getTime() > now.getTime());
+}
+
+/** "3 days and 1 day", "1 day" */
+export const daysLabel = (days: readonly number[]): string => days.map(d => `${d} day${d === 1 ? '' : 's'}`).join(' and ');
 
 /** Starts the title (and the notes) of a reminder built from an UNVERIFIED statement. */
 export const UNVERIFIED_MARK = '⚠ ';
@@ -81,6 +92,7 @@ function fold(line: string): string {
   return out.join('\r\n ');
 }
 
+const pad = (n: number) => String(n).padStart(2, '0');
 const compact = (iso: string) => iso.replace(/-/g, '');
 
 function utcStamp(now: Date): string {
@@ -106,7 +118,7 @@ export function buildIcs(reminders: Reminder[], now = new Date()): string {
       `DESCRIPTION:${escapeText(r.details)}`,
       'TRANSP:TRANSPARENT',
     );
-    for (const days of REMIND_DAYS_BEFORE) {
+    for (const days of pendingDays(r.dueDate, now)) {
       lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escapeText(r.title)}`, `TRIGGER:${alarmTrigger(days)}`, 'END:VALARM');
     }
     lines.push('END:VEVENT');
@@ -115,9 +127,16 @@ export function buildIcs(reminders: Reminder[], now = new Date()): string {
   return lines.map(fold).join('\r\n') + '\r\n';
 }
 
-// ---- links ------------------------------------------------------------------------------------------
+/** How many of these payments have no reminder time left. */
+export const tooLate = (reminders: Reminder[], now = new Date()): number => reminders.filter(r => !pendingDays(r.dueDate, now).length).length;
 
-const pad = (n: number) => String(n).padStart(2, '0');
+/** What the status line and the tooltip say about them; empty when every payment still gets a reminder. */
+export function tooLateText(reminders: Reminder[], now = new Date()): string {
+  const n = tooLate(reminders, now);
+  return n ? `${n} payment${n === 1 ? ' is' : 's are'} due too soon for a reminder: pay now` : '';
+}
+
+// ---- links ------------------------------------------------------------------------------------------
 
 function reminderDetails(r: Reminder, daysBefore: number): string {
   return `Напоминание за ${daysBefore} ${daysBefore === 1 ? 'день' : 'дня'} до Payment Due Date (${formatDate(r.dueDate)}).\n\n${r.details}`;
