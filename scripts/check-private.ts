@@ -47,6 +47,11 @@ function git(args: string[]): string {
   return run.stdout.toString();
 }
 
+/** Entries of a git command run with -z: names come as they are, without -z git quotes a non-ASCII one. */
+function gitList(args: string[]): string[] {
+  return git(args).split('\0').filter(Boolean);
+}
+
 /** Problems of one file: a PDF, or the lines with card-like numbers. */
 function problems(path: string, read: () => string): string[] {
   if (STATEMENT.test(path)) return [`${path}: a PDF (statements are never committed)`];
@@ -86,13 +91,17 @@ function main(argv: string[]): number {
     return problem ? 1 : 0;
   }
   if (argv.includes('--pre-commit')) {
-    const staged = git(['diff', '--cached', '--name-only', '--diff-filter=ACMR']).split('\n').filter(Boolean);
+    const staged = gitList(['diff', '--cached', '--name-only', '-z', '--diff-filter=ACMR']);
     return finish(staged.flatMap(p => problems(p, () => git(['show', `:${p}`]))), 'pre-commit: no statements, no card numbers', 'commit refused: unstage those files (git restore --staged <file>)');
   }
   if (argv.includes('--check-history')) {
     const found = new Set<string>();
+    const seen = new Set<string>(); // most files are the same from commit to commit: read each version once
     for (const commit of git(['rev-list', '--all']).split('\n').filter(Boolean)) {
-      for (const p of git(['ls-tree', '-r', '--name-only', commit]).split('\n').filter(Boolean)) {
+      for (const entry of gitList(['ls-tree', '-r', '-z', commit])) { // "<mode> <type> <blob>\t<path>"
+        if (seen.has(entry)) continue;
+        seen.add(entry);
+        const p = entry.slice(entry.indexOf('\t') + 1);
         for (const line of problems(p, () => git(['show', `${commit}:${p}`]))) found.add(`${commit.slice(0, 7)} ${line}`);
       }
     }
@@ -102,7 +111,7 @@ function main(argv: string[]): number {
     const found = walk(join(ROOT, 'dist')).flatMap(f => problems(relative(ROOT, f), () => readFileSync(f, 'utf8')));
     return finish(found, 'dist: no statements, no card numbers', 'the built site holds private data: do not publish it');
   }
-  const files = git(['ls-files', '-co', '--exclude-standard']).split('\n').filter(Boolean);
+  const files = gitList(['ls-files', '-z', '-co', '--exclude-standard']);
   return finish(files.flatMap(p => problems(p, () => readFileSync(join(ROOT, p), 'utf8'))), 'repo: no statements, no card numbers', 'private data in the repo: remove it before committing');
 }
 
