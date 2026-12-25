@@ -27,7 +27,7 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
-/** "Chase Freedom Unlimited ·1715" (Apple Card prints no card number). */
+/** "Chase Freedom Unlimited ·1111" (Apple Card prints no card number). */
 export function cardLabel(s: Pick<Statement, 'bank' | 'card' | 'last4'>): string {
   const name = s.card.toLowerCase().startsWith(s.bank.toLowerCase()) ? s.card : `${s.bank} ${s.card}`;
   return s.last4 ? `${name} ·${s.last4}` : name;
