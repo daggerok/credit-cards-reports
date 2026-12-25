@@ -19,14 +19,15 @@ import { createRoot } from 'react-dom/client';
 import { addDays, buildIcs, daysLabel, googleUrl, outlookUrl, pendingDays, reminderFor, tooLate, tooLateText } from './calendar';
 import { DATE_LABELS, FIELD_LABELS, parseStatement, UnknownIssuerError, type DateKey, type FieldKey, type Statement } from './parser';
 import { emptyStateText } from './empty-state';
-import { addFiles, loadStatus, settle, withoutRepeats, type Entry } from './files';
-import { cardLabel, daysBetween, dueTotal, formatDate, formatMoney, isAhead, paymentState, reminderMissing, scenarios, todayIso, upcoming, type RemindAmount } from './report';
+import { addFiles, applySaved, loadStatus, settle, withoutRepeats, type Entry } from './files';
+import { cardLabel, daysBetween, dueTotal, formatDate, formatMoney, isAhead, paymentState, reminderMissing, scenarios, unverifiedInTotals, upcoming, type RemindAmount } from './report';
 import { fromSaved, toSaved } from './store';
 import { Guide } from './Guide';
 import { closeGuide, openGuide, useGuideState } from './guide-state';
 import { HelpMark } from './HelpMark';
 import { GuideButton, ThemeButton } from './IconButtons';
 import { useTheme } from './useTheme';
+import { useToday } from './useToday';
 
 // ---- 1. Storage (the view, like fidelity-reports, and the files read) ----------------------------------
 
@@ -83,6 +84,10 @@ async function readEntry(file: File): Promise<Entry> {
 /** The files of the last visit, parsed again (so a parser fix applies to them too). */
 function restoreEntries(): Entry[] {
   return withoutRepeats(fromSaved(lsJson(FILES_KEY, [])).map(f => parseEntry(f.name, f.text)));
+}
+
+function savedFrom(raw: string | null): ReturnType<typeof fromSaved> {
+  try { return fromSaved(JSON.parse(raw ?? '[]')); } catch { return []; }
 }
 
 function download(name: string, text: string, type: string): void {
@@ -297,13 +302,15 @@ function ReportCard({ entry, remind, today }: { entry: Entry; remind: RemindAmou
   );
 }
 
-function Upcoming({ statements, today, onPick }: { statements: Statement[]; today: string; onPick: (fileName: string) => void }) {
+function Upcoming({ statements, skipped, today, onPick }: { statements: Statement[]; skipped: string[]; today: string; onPick: (fileName: string) => void }) {
   const list = upcoming(statements, today);
-  // a value or a due date not found in a PDF makes the total "+ ?": the sum leaves that statement out
+  // a value or a due date not found in a PDF, or a file not recognized, makes the total "+ ?": the sum leaves it out
+  const unverified = unverifiedInTotals(statements, today);
   const total = (key: 'statementBalance' | 'minimumPayment') => {
     const t = dueTotal(statements, key, today);
-    return t.unknown
-      ? <b className="text-rose-600 dark:text-rose-400" title={`Incomplete: ${t.unknown} statement${t.unknown === 1 ? '' : 's'} without this amount or a Payment Due Date in the PDF ${t.unknown === 1 ? 'is' : 'are'} not counted`}>{formatMoney(t.cents)} + ?</b>
+    const left = t.unknown + skipped.length;
+    return left
+      ? <b className="text-rose-600 dark:text-rose-400" title={`Incomplete: ${left} file${left === 1 ? '' : 's'} not counted (no amount or Payment Due Date found, or not recognized)`}>{formatMoney(t.cents)} + ?</b>
       : <b>{formatMoney(t.cents)}</b>;
   };
   const amount = (cents: number | null) => (cents === null ? <span className="text-rose-600 dark:text-rose-400 font-semibold" title={NOT_FOUND}>?</span> : formatMoney(cents));
@@ -316,6 +323,8 @@ function Upcoming({ statements, today, onPick }: { statements: Statement[]; toda
           Due ahead: statement balances {total('statementBalance')} · minimums {total('minimumPayment')}
         </div>
       </div>
+      {skipped.length ? <div className="text-sm font-semibold text-rose-600 dark:text-rose-400 break-words">⚠ Not in the totals, not recognized: {skipped.join(', ')}</div> : null}
+      {unverified ? <div className="text-sm font-semibold text-rose-600 dark:text-rose-400">⚠ The totals include {unverified} unverified statement{unverified === 1 ? '' : 's'}: check the amounts in the PDF</div> : null}
       <div className="overflow-x-auto themed-scroll">
         <table className="w-full text-left whitespace-nowrap text-sm">
           <thead className="text-slate-500 dark:text-slate-400 text-xs uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
@@ -400,7 +409,7 @@ function EmptyState({ onLoad }: { onLoad: () => void }) {
   return (
     <div className="p-6 sm:p-10">
       <button type="button" onClick={onLoad} className="w-full rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-slate-800 transition px-6 py-12 text-center">
-        <div className="dz-label text-lg font-semibold text-slate-700 dark:text-slate-200">{text.title}</div>
+        <div className="text-lg font-semibold text-slate-700 dark:text-slate-200">{text.title}</div>
         <div className="mt-2 text-sm text-slate-500 dark:text-slate-400">{text.issuers}</div>
         <div className="mt-1 text-xs text-slate-400 dark:text-slate-500">{text.privacy}</div>
       </button>
@@ -428,7 +437,7 @@ function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const topPanels = useRef<HTMLDivElement>(null);
-  const today = todayIso();
+  const today = useToday();
 
   useEffect(() => { lsSet(VIEW_KEY, JSON.stringify({ mainTab, remind })); }, [mainTab, remind]);
   // the files read are kept for the next visit (not while one is still being read: a partial list would replace the full one)
@@ -436,6 +445,16 @@ function App() {
     if (entries.some(e => e.status === 'parsing')) return;
     if (!lsSet(FILES_KEY, JSON.stringify(toSaved(entries)))) setStatus('The files could not be kept for the next visit: the browser storage is full or off');
   }, [entries]);
+  // files loaded or cleared in another tab: follow, or the next save here would drop them
+  useEffect(() => {
+    const on = (e: StorageEvent) => {
+      if (e.key !== FILES_KEY) return;
+      const next = applySaved(latest.current, savedFrom(e.oldValue), savedFrom(e.newValue), parseEntry);
+      if (next !== latest.current) keep(next);
+    };
+    window.addEventListener('storage', on);
+    return () => window.removeEventListener('storage', on);
+  }, [keep]);
 
   const sorted = useMemo(() => [...entries].sort((a, b) => collator.compare(a.name, b.name)), [entries]);
   const statements = sorted.flatMap(e => (e.statement ? [e.statement] : []));
@@ -551,7 +570,7 @@ function App() {
   else if (sheet === ALL) {
     content = (
       <div className="p-3 sm:p-4 space-y-4">
-        <Upcoming statements={statements} today={today} onPick={openReport} />
+        <Upcoming statements={statements} skipped={sorted.filter(e => e.status === 'error').map(e => e.name)} today={today} onPick={openReport} />
         {sorted.map(e => <ReportCard key={e.name} entry={e} remind={remind} today={today} />)}
       </div>
     );

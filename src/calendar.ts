@@ -64,7 +64,9 @@ export function reminderFor(s: Statement, mode: RemindAmount): Reminder | null {
     sc.interest,
     sc.nextPeriod,
   ].join('\n');
-  const uid = `${s.issuer}-${s.last4 || 'card'}-${s.dueDate}@credit-cards-reports`;
+  // without the last 4 digits (Apple Card) two cards of one bank can share a due date: name and balance tell them apart
+  const card = s.last4 || `${s.card.replace(/[^A-Za-z0-9]+/g, '-')}-${s.statementBalance}`;
+  const uid = `${s.issuer}-${card}-${s.dueDate}@credit-cards-reports`;
   return { uid, dueDate: s.dueDate, title, details };
 }
 
