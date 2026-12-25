@@ -26,6 +26,7 @@ import { Guide } from './Guide';
 import { closeGuide, openGuide, useGuideState } from './guide-state';
 import { HelpMark } from './HelpMark';
 import { GuideButton, ThemeButton } from './IconButtons';
+import { watchPagePanel, watchScrollFade } from './scroll-fade';
 import { useTheme } from './useTheme';
 import { useToday } from './useToday';
 
@@ -380,7 +381,7 @@ function InputView({ entry, search }: { entry: Entry; search: string }) {
   if (!rows.length) return <Message>{entry.error ?? 'No text in this PDF (a scanned image?)'}</Message>;
   return (
     <table className="w-full text-left whitespace-nowrap">
-      <thead className="bg-slate-50 dark:bg-slate-900/95 text-slate-500 dark:text-slate-400 text-xs uppercase tracking-wider border-b border-slate-200 dark:border-slate-700 sticky top-0 z-20 backdrop-blur-sm">
+      <thead data-scroll-head className="bg-slate-50 dark:bg-slate-900/95 text-slate-500 dark:text-slate-400 text-xs uppercase tracking-wider border-b border-slate-200 dark:border-slate-700 sticky top-0 z-20 backdrop-blur-sm">
         <tr><th className="py-3.5 px-4 w-12 text-center"><HelpMark k="line">Line</HelpMark></th><th className="py-3.5 px-4 w-12 text-center"><HelpMark k="page">Page</HelpMark></th><th className="py-3.5 px-4 w-px"><HelpMark k="usedFor">Used for</HelpMark></th><th className="py-3.5 px-4"><HelpMark k="text">Text</HelpMark></th></tr>
       </thead>
       <tbody className="divide-y divide-slate-100 dark:divide-slate-700/50 text-sm">
@@ -437,6 +438,8 @@ function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const topPanels = useRef<HTMLDivElement>(null);
+  useEffect(() => watchScrollFade(scroll.current), []);
+  useEffect(() => watchPagePanel(topPanels.current), []);
   const today = useToday();
 
   useEffect(() => { lsSet(VIEW_KEY, JSON.stringify({ mainTab, remind })); }, [mainTab, remind]);
@@ -583,9 +586,9 @@ function App() {
     <>
       <div className="min-h-screen flex flex-col animate-fade-in">
         <main className="flex-1 w-full max-w-full p-4 sm:p-8 pb-0 sm:pb-0 lg:pt-0 space-y-6">
-          <div ref={topPanels} id="top-panels" className="max-lg:contents lg:sticky lg:top-0 lg:z-40 lg:space-y-6 lg:pt-8 lg:bg-slate-50 lg:dark:bg-slate-900">
+          <div ref={topPanels} id="top-panels" data-page-fade className="max-lg:contents lg:sticky lg:top-0 lg:z-40 lg:space-y-6 lg:pt-8 lg:bg-slate-50 lg:dark:bg-slate-900">
             {/* Top panel: brand, the Input / Output tabs, file count and theme */}
-            <nav id="selected-tabs-panel" className={`${PANEL} max-lg:dark:bg-slate-800 px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-2 lg:grid lg:grid-cols-[minmax(11rem,1fr)_minmax(0,auto)_minmax(min-content,1fr)] max-lg:sticky max-lg:top-0 max-lg:z-40 max-lg:mb-6`} aria-label="Input and output">
+            <nav ref={watchPagePanel} id="selected-tabs-panel" data-page-fade className={`${PANEL} max-lg:dark:bg-slate-800 px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-2 lg:grid lg:grid-cols-[minmax(11rem,1fr)_minmax(0,auto)_minmax(min-content,1fr)] max-lg:sticky max-lg:top-0 max-lg:z-40 max-lg:mb-6`} aria-label="Input and output">
               <div className="order-1 lg:min-w-0 flex flex-1 flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1.5 min-w-0">
                 <div className="flex items-start gap-3 min-w-0 sm:shrink-0">
                   <svg className="w-6 h-6 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">

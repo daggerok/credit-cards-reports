@@ -10,6 +10,7 @@ import * as React from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { trapIndex } from './focus';
+import { watchScrollFade } from './scroll-fade';
 
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
 const MS = 280;
@@ -85,9 +86,11 @@ export function Zoom({ open, title, onClose, children, tools }: { open: boolean;
   return createPortal((
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 lg:p-6" role="dialog" aria-modal="true" aria-label={title}>
       <div ref={back} className="absolute inset-0 bg-slate-950/60" onClick={onClose} />
-      <div ref={panel} className="themed-scroll relative flex h-full max-h-full w-full flex-col gap-3 overflow-auto rounded-xl border border-slate-200 bg-white px-6 pb-6 pt-5 text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100" style={{ transformOrigin: 'top center' }}>
+      <div ref={panel} className="relative flex h-full max-h-full w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100" style={{ transformOrigin: 'top center' }}>
+        {/* the window keeps its border and background, the box in it scrolls and fades at its edges (scroll-fade.ts) */}
+        <div ref={watchScrollFade} className="themed-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-6 pb-6 pt-5">
         {/* the head stays in view while the body scrolls under it; a phone: ✕ stays on the title's line, the tools go below */}
-        <div className="sticky -top-5 z-10 -mx-6 -mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-white px-6 pb-3 pt-5 dark:border-slate-700 dark:bg-slate-800">
+        <div data-scroll-head className="sticky -top-5 z-10 -mx-6 -mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-white px-6 pb-3 pt-5 dark:border-slate-700 dark:bg-slate-800">
           <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">{title}</h2>
           {tools ? <span className="order-3 flex w-full flex-wrap items-center justify-end gap-2 sm:order-2 sm:ml-auto sm:w-auto">{tools}</span> : null}
           <button ref={closeButton} type="button" title="Close" aria-label="Close" onClick={onClose}
@@ -96,6 +99,7 @@ export function Zoom({ open, title, onClose, children, tools }: { open: boolean;
           </button>
         </div>
         {children}
+        </div>
       </div>
     </div>
   ), document.body);
