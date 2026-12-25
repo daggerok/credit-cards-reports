@@ -31,7 +31,7 @@ Live: https://daggerok.github.io/credit-cards-reports/
 
 ## Math verification
 
-`Calculated New Balance = Previous Balance - Payments & Credits + Purchases & Charges + Fees + Interest`, in integer cents. Equal to the New Balance of the PDF, every field found (the Statement Balance too) and, when the New Balance is above $0.00, a Statement Balance between $0.00 and the New Balance (Apple's comes from its own column): `VALIDATED`; otherwise `PARSING ERROR / UNVERIFIED` with the difference (a missed line or a wrong sign), the fields not found or the value out of range. Payments & Credits adds up its parts without their signs (one bank prints a minus, another none)
+`Calculated New Balance = Previous Balance - Payments & Credits + Purchases & Charges + Fees + Interest`, in integer cents. Equal to the New Balance of the PDF, every field found (the Statement Balance too) and, when the New Balance is above $0.00, a Statement Balance between $0.00 and the New Balance (Apple's comes from its own column), a Minimum Payment Due no higher than the New Balance and a due date not before the closing date: `VALIDATED`; otherwise `PARSING ERROR / UNVERIFIED` with the difference (a missed line or a wrong sign), the fields not found or the value out of range. Payments & Credits adds up its parts without their signs (one bank prints a minus, another none); a part printed with an explicit `+` is a returned payment and is added back
 
 | Issuer | Payments & Credits | Purchases & Charges | Fees, Interest | Notes |
 |---|---|---|---|---|
@@ -39,15 +39,15 @@ Live: https://daggerok.github.io/credit-cards-reports/
 | Capital One | Payments + Other Credits | Transactions + Cash Advances | Fees Charged, Interest Charged | minimum from the `New Balance  Minimum Payment Due` columns |
 | Citi | Payments + Credits | Purchases + Cash advances | Fees, Interest | closing date = end of the Billing Period |
 | Bank of America | Payments and Other Credits | Purchases and Adjustments (+ Balance Transfers, Cash Advances) | Fees Charged, Interest Charged | the purchases amount sits one line off its label; closing date: label on the same line, else the date on the line below, else the end of the statement period |
-| American Express | Payments/Credits | New Charges | Fees, Interest Charged | last 4 of the 5 digits Amex prints; a credit balance is printed `CR$x.xx` (read as negative) and the due date line says `Payment Not Required`: with a $0.00 minimum that is "nothing to pay", shown as such, not as a missing date |
+| American Express | Payments/Credits | New Charges | Fees, Interest Charged | last 4 of the 5 digits Amex prints; a credit balance is printed `CR$x.xx` (read as negative) and the due date line says `Payment Not Required`: with a $0.00 minimum and a New Balance of $0.00 or less that is "nothing to pay", shown as such, not as a missing date |
 | Apple Card | Total payments for this period | Total charges, credits, and returns for this period | no fees, Total interest for this month | totals over every co-owner; Statement Balance = the monthly balance; no card number on the statement |
 
 ## How the parser works
 
-`src/pdf-text.ts` turns each page into lines (text items grouped by baseline, a wide gap becomes two spaces). `src/parser.ts` detects the issuer on page 1 and runs its table of finders, first hit wins (lines top to bottom, so the page 1 summary beats later pages):
+`src/pdf-text.ts` turns each page into lines (text items grouped by baseline, a wide gap becomes two spaces). `src/parser.ts` detects the issuer on page 1 (the bank's web address first, then its name) and runs its table of finders, first hit wins (lines top to bottom, so the page 1 summary beats later pages):
 
-- `label`: the amount right after the label on the same line (`New Balance  $224.57`, `Payments  - $340.00`, `New Balance  = $331.05`); when no line has one, a label alone at the end of a line takes an amount that starts the line above or below
-- `column`: the n-th value of the first line starting with `$` under a header line (Capital One and Apple print amounts under their labels)
+- `label`: the amount right after the label on the same line (`New Balance  $224.57`, `Payments  - $340.00`, `New Balance  = $331.05`); when no line has one, a label alone at the end of a line takes an amount that starts the line above or below (Chase's minimum: only the 2 lines below, the New Balance is above)
+- `column`: the n-th value of the first line starting with an amount (`$`, or a credit `-$` or `CR$`) under a header line (Capital One and Apple print amounts under their labels)
 - `constant`: a field the issuer does not print (Apple Card has no fees)
 - optional parts (Cash Advances, Balance Transfers) count as 0 when the statement has no such line
 
