@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, test } from 'bun:test';
-import { addFiles, loadStatus, settle, uniqueName, withoutRepeats, type Entry } from './files';
+import { addFiles, applySaved, loadStatus, settle, uniqueName, withoutRepeats, type Entry } from './files';
 import { buildIcs, reminderFor } from './calendar';
 import { FIXTURES } from './fixtures';
 import { parseStatement } from './parser';
@@ -116,4 +116,27 @@ test('the status line', () => {
   expect(loadStatus([chase, capitalOne], 0)).toBe('2 files read');
   const bad = read('bad.pdf', FIXTURES.chase.replace('Fees Charged  $0.00', 'Fees Charged  $9.00'));
   expect(loadStatus([bad, bad, failed('z.pdf')], 1)).toBe('3 files read, 1 already loaded, counted once, 1 unverified, 1 not recognized');
+});
+
+describe('the list changed in another tab', () => {
+  const parse = (name: string, text: string) => read(name, text);
+  const saved = (...list: Entry[]) => list.map(e => ({ name: e.name, text: e.text }));
+  const other = { ...capitalOne, name: 'other.pdf' };
+
+  test('a file loaded there appears here, what is being read here stays', () => {
+    const reading: Entry = { name: 'other.pdf', status: 'parsing', text: '' };
+    const list = applySaved([chase, reading], saved(chase), saved(chase, other), parse);
+    expect(names(list)).toEqual(['statement.pdf', 'other.pdf', 'other #2.pdf']);
+    expect(list[1]).toBe(reading);
+  });
+
+  test('a file cleared there is gone here, one that was never saved stays', () => {
+    const broken = failed('broken.pdf');
+    expect(applySaved([chase, broken], saved(chase), [], parse)).toEqual([broken]);
+  });
+
+  test('nothing new: the same list, so nothing is written back', () => {
+    const list = [chase];
+    expect(applySaved(list, [], saved(chase), parse)).toBe(list);
+  });
 });

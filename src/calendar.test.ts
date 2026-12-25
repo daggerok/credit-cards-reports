@@ -112,3 +112,11 @@ describe('only reminders still ahead', () => {
     expect(tooLateText([reminder, reminder], at('2026-11-01T14:00:00'))).toBe('2 payments are due too soon for a reminder: pay now');
   });
 });
+
+test('two cards of one bank without the last 4 digits and with one due date keep their own UID', () => {
+  const one = { ...chase, last4: '', card: 'Demo One' };
+  const uid = (s: typeof chase) => reminderFor(s, 'balance')?.uid;
+  expect(uid(one)).not.toBe(uid({ ...one, card: 'Demo Two' }));
+  expect(uid(one)).not.toBe(uid({ ...one, statementBalance: (one.statementBalance ?? 0) + 100 }));
+  expect(uid(one)).toBe(reminderFor(one, 'minimum')?.uid);
+});

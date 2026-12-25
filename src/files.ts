@@ -2,6 +2,7 @@
 // The list of loaded files: every statement is in it exactly once, under a name of its own, however the files are
 // called. The page (main.tsx) reads the PDFs and draws the list, the rules are here.
 import type { Statement } from './parser';
+import type { SavedFile } from './store';
 
 export type Entry = { name: string; status: 'parsing' | 'done' | 'error'; text: string; statement?: Statement; error?: string };
 
@@ -81,4 +82,21 @@ export function loadStatus(read: Entry[], repeated: number): string {
     ...(unverified ? [`${unverified} unverified`] : []),
     ...(failed ? [`${failed} not recognized`] : []),
   ].join(', ');
+}
+
+/**
+ * Another tab changed the saved list from `before` to `after`: the same change here, so that this tab never writes back
+ * a list without the files loaded there. Files are told apart by their text; `entries` itself = nothing to change.
+ */
+export function applySaved(entries: Entry[], before: SavedFile[], after: SavedFile[], parse: (name: string, text: string) => Entry): Entry[] {
+  const was = new Set(before.map(f => f.text));
+  const now = new Set(after.map(f => f.text));
+  const gone = (e: Entry) => was.has(e.text) && !now.has(e.text);
+  let list = entries.some(gone) ? entries.filter(e => !gone(e)) : entries;
+  for (const f of after) {
+    if (was.has(f.text) || list.some(e => e.text === f.text)) continue;
+    const entry = parse(uniqueName(f.name, new Set(list.map(e => e.name))), f.text);
+    list = settle([...list, entry], entry, entry).entries;
+  }
+  return list;
 }

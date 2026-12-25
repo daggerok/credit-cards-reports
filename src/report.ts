@@ -120,3 +120,8 @@ export function dueTotal(statements: Statement[], key: 'statementBalance' | 'min
   }
   return { cents, unknown };
 }
+
+/** How many of the summed statements (due today or later) are UNVERIFIED: their amounts may be wrong. */
+export function unverifiedInTotals(statements: Statement[], today: string): number {
+  return statements.filter(s => !s.noPayment && isAhead(s, today) && s.verification.status === 'UNVERIFIED').length;
+}

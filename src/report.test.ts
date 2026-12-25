@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import { FIXTURES } from './fixtures';
 import { parseStatement } from './parser';
-import { cardLabel, daysBetween, dueTotal, formatDate, formatMoney, reminderAmount, paymentState, reminderMissing, scenarios, todayIso, upcoming } from './report';
+import { cardLabel, daysBetween, dueTotal, formatDate, formatMoney, reminderAmount, paymentState, reminderMissing, scenarios, todayIso, unverifiedInTotals, upcoming } from './report';
 
 const chase = parseStatement('chase.pdf', FIXTURES.chase);
 
@@ -129,4 +129,10 @@ describe('paymentState against a pinned today', () => {
     expect(todayIso(new Date(2026, 9, 18, 23, 59))).toBe('2026-10-18');
     expect(todayIso(new Date(2026, 9, 19, 0, 1))).toBe('2026-10-19');
   });
+});
+
+test('the unverified statements of the totals are counted: due ahead, with something to pay', () => {
+  const bad = { ...chase, verification: { ...chase.verification, status: 'UNVERIFIED' as const } };
+  expect(unverifiedInTotals([chase, bad], '2026-10-20')).toBe(1);
+  expect(unverifiedInTotals([{ ...bad, noPayment: true }, { ...bad, dueDate: null }, { ...bad, dueDate: '2026-10-01' }], '2026-10-20')).toBe(0);
 });
