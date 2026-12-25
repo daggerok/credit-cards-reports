@@ -62,8 +62,8 @@ const TOPICS_RU: Record<string, { title: string; body: string[] }> = {
     'Деньги хранятся в целых центах, поэтому проверка ниже точна. Поле может складываться из нескольких строк выписки, например покупки плюс снятие наличных',
   ] },
   check: { title: 'Проверка баланса', body: [
-    'Новый баланс = Предыдущий баланс - Платежи + Покупки + Комиссии + Проценты, с точностью до цента. Платежи вычитаются при любом знаке, который печатает банк',
-    'VALIDATED: сумма равна новому балансу из PDF, все поля найдены, а баланс выписки лежит между $0.00 и новым балансом',
+    'Новый баланс = Предыдущий баланс - Платежи + Покупки + Комиссии + Проценты, с точностью до цента. Платежи вычитаются и с минусом, и без знака; платёж с явным плюсом считается возвращённым и прибавляется обратно',
+    'VALIDATED: сумма равна новому балансу из PDF, все поля найдены, баланс выписки и минимальный платёж лежат между $0.00 и новым балансом, а срок платежа не раньше даты закрытия',
   ] },
   unverified: { title: 'PARSING ERROR / UNVERIFIED', body: [
     'Числа не сошлись, поле не найдено или значение невозможно. Тогда отчёт сам раскрывает панель Parsed raw data & math check: каждое поле, строки, из которых оно прочитано, и что пошло не так',
@@ -82,7 +82,7 @@ const TOPICS_RU: Record<string, { title: string; body: string[] }> = {
     'Сценарий 1: заплатить минимум к сроку - не будет штрафа за просрочку (Late Fee). Сценарий 2: заплатить весь баланс выписки к сроку - не будет процентов; покупки после даты закрытия относятся к следующей выписке',
   ] },
   'no-payment': { title: 'Payment Not Required', body: [
-    `${listText(noPaymentBanks())} могут печатать "Payment Not Required" вместо срока платежа. При минимуме $0.00 отчёт говорит, что платить нечего, а не что дата потеряна`,
+    `${listText(noPaymentBanks())} могут печатать "Payment Not Required" вместо срока платежа. При минимуме $0.00 и новом балансе не выше $0.00 отчёт говорит, что платить нечего, а не что дата потеряна`,
   ] },
   calendar: { title: 'Напоминания в календаре', body: [
     'Apple Calendar / Outlook / iCal (.ics): одно событие на весь день в срок платежа с напоминаниями в 09:00 за 3 дня и за 1 день. Ссылки Google и Outlook.com не умеют напоминаний, поэтому каждая - событие в 09:00 за столько-то дней',
@@ -128,8 +128,8 @@ function topicsEn(): Pick<Topic, 'id' | 'title' | 'body'>[] {
       'Money is kept in whole cents, so the check below is exact. A field can add up several lines of the statement, for example purchases plus cash advances',
     ] },
     { id: 'check', title: 'The balance check', body: [
-      `${BALANCE_FORMULA}, to the cent. Payments are subtracted whatever sign the bank prints`,
-      `VALIDATED: the sum equals the ${L.newBalance} of the PDF, every field was found and the ${L.statementBalance} lies between $0.00 and the ${L.newBalance}`,
+      `${BALANCE_FORMULA}, to the cent. Payments are subtracted with a minus or with no sign; one printed with an explicit plus is a returned payment and is added back`,
+      `VALIDATED: the sum equals the ${L.newBalance} of the PDF, every field was found, the ${L.statementBalance} and the ${L.minimumPayment} lie between $0.00 and the ${L.newBalance}, and the ${DATE_LABELS.dueDate} is not before the ${DATE_LABELS.closingDate}`,
     ] },
     { id: 'unverified', title: 'PARSING ERROR / UNVERIFIED', body: [
       'The numbers did not add up, a field was not found or a value is impossible. The report then opens its Parsed raw data & math check panel by itself: every field, the lines it came from and what went wrong',
@@ -148,7 +148,7 @@ function topicsEn(): Pick<Topic, 'id' | 'title' | 'body'>[] {
       `Scenario 1 (in Russian): pay the minimum by the due date and there is no Late Fee. Scenario 2: pay the full ${L.statementBalance} by the due date and there is no interest; purchases after the closing date belong to the next statement`,
     ] },
     { id: 'no-payment', title: 'Payment Not Required', body: [
-      `${listText(noPaymentBanks())} may print "Payment Not Required" in place of the due date. With a $0.00 minimum the report says there is nothing to pay instead of a missing date`,
+      `${listText(noPaymentBanks())} may print "Payment Not Required" in place of the due date. With a $0.00 minimum and a ${L.newBalance} of $0.00 or less the report says there is nothing to pay instead of a missing date`,
     ] },
     { id: 'calendar', title: 'Calendar reminders', body: [
       `Apple Calendar / Outlook / iCal (.ics): one all-day event on the ${DATE_LABELS.dueDate} with alarms at 09:00 ${days} before. The Google and Outlook.com links cannot carry alarms, so each one is an event at 09:00 that many days before. A time that has already passed gets no alarm and no link; when both have passed, the report says it is too late and to pay now`,

@@ -166,7 +166,102 @@ describe('math verification', () => {
   });
 });
 
+describe('impossible values are never VALIDATED', () => {
+  const base = { previousBalance: 0, payments: 0, purchases: 16400, fees: 0, interest: 0, newBalance: 16400, minimumPayment: 4000, statementBalance: 16400, closingDate: '2026-10-04', dueDate: '2026-11-01' };
+
+  test('a minimum above the New Balance or below $0.00', () => {
+    const problems = ['Minimum Payment Due is outside $0.00 to the New Balance'];
+    expect(verify({ ...base, minimumPayment: 16401 })).toEqual({ status: 'UNVERIFIED', calculated: 16400, diff: 0, missing: [], problems });
+    expect(verify({ ...base, minimumPayment: -1 })).toMatchObject({ status: 'UNVERIFIED', problems });
+    expect(verify({ ...base, minimumPayment: 16400 }).status).toBe('VALIDATED');
+    const credit = { ...base, payments: 16900, newBalance: -500, statementBalance: -500 };
+    expect(verify({ ...credit, minimumPayment: 2500 })).toMatchObject({ status: 'UNVERIFIED', problems });
+    expect(verify({ ...credit, minimumPayment: 0 }).status).toBe('VALIDATED');
+  });
+
+  test('a due date before the closing date', () => {
+    const s = parseStatement('chase.pdf', FIXTURES.chase.replace('Payment Due Date:  11/01/26', 'Payment Due Date:  10/01/26'));
+    expect(s.verification).toEqual({ status: 'UNVERIFIED', calculated: 16400, diff: 0, missing: [], problems: ['Payment Due Date is before the Statement Closing Date'] });
+    expect(verify({ ...base, dueDate: base.closingDate }).status).toBe('VALIDATED');
+  });
+});
+
+describe('layouts that were read wrong', () => {
+  const without = (text: string, line: string) => {
+    expect(text.split('\n')).toContain(line);
+    return text.split('\n').filter(l => l !== line).join('\n');
+  };
+
+  test('Chase without the coupon line: the minimum under its label, never the New Balance above it', () => {
+    const text = without(FIXTURES.chase, 'Minimum Payment Due:  $40.00');
+    const s = parseStatement('chase.pdf', text);
+    expect(s.minimumPayment).toBe(4000);
+    expect(s.hits.minimumPayment[0]).toMatchObject({ text: 'Minimum Payment Due | $40.00', line: 8 });
+    expect(s.verification.status).toBe('VALIDATED');
+    const none = parseStatement('chase.pdf', without(text, '$40.00'));
+    expect(none.minimumPayment).toBeNull();
+    expect(none.verification).toMatchObject({ status: 'UNVERIFIED', missing: ['Minimum Payment Due'] });
+  });
+
+  test('digits merged after the card number are not its last 4', () => {
+    expect(parseStatement('chase.pdf', FIXTURES.chase.replace('XXXX 1234', 'XXXX 1111  1  2  3')).last4).toBe('1111');
+    expect(parseStatement('bofa.pdf', FIXTURES.bofa.replace('XXXX 3333', 'XXXX 2222 1 2')).last4).toBe('2222');
+    expect(parseStatement('chase.pdf', FIXTURES.chase.replace('XXXX XXXX XXXX 1234', 'XXXXXXXXXXXX1111')).last4).toBe('1111');
+  });
+
+  test('Amex "Payment Not Required" with a balance above $0.00 is not "nothing to pay"', () => {
+    const s = parseStatement('amex.pdf', FIXTURES.amexCredit.replace('New Charges  +$7.10', 'New Charges  +$27.10').replace(/New Balance  \$0\.00/g, 'New Balance  $20.00'));
+    expect(s).toMatchObject({ newBalance: 2000, minimumPayment: 0, dueDate: null, noPayment: false });
+    expect(s.verification).toEqual({ status: 'UNVERIFIED', calculated: 2000, diff: 0, missing: ['Payment Due Date'], problems: [] });
+  });
+
+  test('a credit balance in the columns of Capital One and Apple', () => {
+    for (const credit of ['-$5.00', '- $5.00', 'CR$5.00', '($5.00)']) {
+      const c1 = parseStatement('c1.pdf', FIXTURES.capitalOne
+        .replace('$300.00  $25.00  Fees', `${credit}  $0.00  Fees`).replace('New Balance  = $300.00', 'New Balance  = -$5.00').replace('+ $305.00', '+ $0.00'));
+      expect(c1).toMatchObject({ newBalance: -500, minimumPayment: 0, dueDate: '2026-11-04' });
+      expect(c1.verification.status).toBe('VALIDATED');
+      const apple = parseStatement('apple.pdf', FIXTURES.apple
+        .replace('$900.00  $25.00  Mar', `${credit}  $0.00  Mar`).replace('Total Balance  $900.00', 'Total Balance  -$5.00').replace('period  $1,000.00', 'period  $95.00'));
+      expect(apple).toMatchObject({ newBalance: -500, statementBalance: -500, minimumPayment: 0, dueDate: '2026-03-31' });
+      expect(apple.verification.status).toBe('VALIDATED');
+    }
+  });
+
+  test('a period with the year on both ends gives the closing date', () => {
+    const bofa = parseStatement('bofa.pdf', FIXTURES.bofaPeriodOnly.replace('May 20 - June 19, 2026', 'May 20, 2026 - June 19, 2026'));
+    expect(bofa.closingDate).toBe('2026-06-19');
+    expect(bofa.verification.status).toBe('VALIDATED');
+    expect(parseStatement('apple.pdf', FIXTURES.apple.replace('Feb 1 — Feb 28, 2026', 'Feb 1, 2026 — Feb 28, 2026')).closingDate).toBe('2026-02-28');
+  });
+
+  test('a returned payment (an explicit plus) is added back', () => {
+    const chase = parseStatement('chase.pdf', FIXTURES.chase.replace('Payment, Credits  -$100.00', 'Payment, Credits  +$50.00').replace(/New Balance(:?)  \$164\.00/g, 'New Balance$1  $314.00'));
+    expect(chase.payments).toBe(-5000);
+    expect(chase.verification).toMatchObject({ status: 'VALIDATED', calculated: 31400 });
+    // one part returned, the other a normal credit
+    const c1 = parseStatement('c1.pdf', FIXTURES.capitalOne.replace('Payments  - $50.00', 'Payments  + $50.00').replace('$300.00  $25.00', '$400.00  $25.00').replace('= $300.00', '= $400.00'));
+    expect(c1.payments).toBe(-4500);
+    expect(c1.verification.status).toBe('VALIDATED');
+  });
+});
+
 describe('issuer detection', () => {
+  test('the web address on page 1 wins over the name of another bank', () => {
+    for (const name of ['chase', 'citi', 'bofa', 'capitalOne'] as const) {
+      for (const other of ['American Express', 'Capital One', 'Bank of America']) {
+        const s = parseStatement(`${name}.pdf`, `Transfer a balance from ${other}\n${FIXTURES[name]}`);
+        expect([s.issuer, s.verification.status]).toEqual([EXPECTED[name].issuer, 'VALIDATED']);
+      }
+    }
+  });
+
+  test('without a web address the name on page 1 decides', () => {
+    expect(detectIssuer(FIXTURES.amex.replace('americanexpress.com', ''))?.id).toBe('amex');
+    expect(detectIssuer(FIXTURES.capitalOne.replace('capitalone.com', 'Capital One'))?.id).toBe('capital-one');
+    expect(detectIssuer(FIXTURES.apple)?.id).toBe('apple');
+  });
+
   test('page 1 decides: a later page naming another bank does not', () => {
     expect(detectIssuer(`${FIXTURES.chase}\nPAYMENT FROM BANK OF AMERICA AMERICAN EXPRESS`)?.id).toBe('chase');
   });

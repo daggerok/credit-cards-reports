@@ -223,7 +223,7 @@ function RawData({ s }: { s: Statement }) {
                   <td className="py-1.5 space-y-0.5">
                     {s.hits[key].map((h, i) => (
                       <div key={i} className={h.cents === null ? 'text-rose-600 dark:text-rose-400' : ''}>
-                        <span className="font-medium">{h.part}</span>{h.cents !== null ? ` ${formatMoney(h.cents)}` : ''}{key === 'payments' && h.cents !== null && h.cents < 0 ? ' (subtracted)' : ''} {source(h.line, h.text, h.note)}
+                        <span className="font-medium">{h.part}</span>{h.cents !== null ? ` ${formatMoney(h.cents)}` : ''}{key !== 'payments' || !h.cents ? '' : h.plus ? ' (returned, added back)' : h.cents < 0 ? ' (subtracted)' : ''} {source(h.line, h.text, h.note)}
                       </div>
                     ))}
                   </td>

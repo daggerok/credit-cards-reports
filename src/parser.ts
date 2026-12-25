@@ -5,7 +5,8 @@
 // How a field is found (first hit wins, lines top to bottom, so the page 1 summary beats later pages):
 //   label(re)       the amount right after the label on the same line: "New Balance  $224.57", "Payments  - $340.00"
 //                   (if no line has one, a label alone at the end of a line takes an amount that starts the line
-//                   above or below: BofA prints "$31.96" one baseline off its "Purchases and Adjustments")
+//                   above or below: BofA prints "$31.96" one baseline off its "Purchases and Adjustments";
+//                   Chase's minimum only below, up to 2 lines: the line above its label is the New Balance)
 //   column(re, i)   the i-th value of the first line starting with "$" under a header line: Capital One and Apple
 //                   print "New Balance  Minimum Payment Due" with "$331.05  $25.00" under it
 //   constant(0)     a field the issuer does not print (Apple Card has no fees)
@@ -17,8 +18,8 @@ export type IssuerId = 'chase' | 'capital-one' | 'citi' | 'bofa' | 'amex' | 'app
 export type FieldKey = 'previousBalance' | 'payments' | 'purchases' | 'fees' | 'interest' | 'newBalance' | 'minimumPayment' | 'statementBalance';
 export type DateKey = 'closingDate' | 'dueDate';
 
-/** One value found in the text, with the line it came from (shown on the Parsed raw data panel). */
-export type Hit = { part: string; cents: Cents | null; text: string; line: number; note?: string };
+/** One value found in the text, with the line it came from (shown on the Parsed raw data panel). `plus`: printed with an explicit "+". */
+export type Hit = { part: string; cents: Cents | null; text: string; line: number; note?: string; plus?: boolean };
 export type DateHit = { iso: string | null; text: string; line: number; note?: string };
 
 export type Verification = {
@@ -93,23 +94,25 @@ type Ctx = { lines: string[] };
 type Part = { name: string; optional?: boolean; note?: string; find: (ctx: Ctx) => Hit | null };
 type DateFinder = (ctx: Ctx) => DateHit | null;
 
-function label(name: string, re: RegExp, optional = false): Part {
+/** `near`: where the amount of a label alone on its line may be, in lines from the label. */
+function label(name: string, re: RegExp, optional = false, near: number[] = [-1, 1]): Part {
   const sameLine = new RegExp(String.raw`${re.source}\s*[:=]?\s*(${MONEY})`);
   const alone = new RegExp(String.raw`${re.source}\s*:?\s*$`);
   const leading = new RegExp(String.raw`^(${MONEY})(?:\s|$)`);
+  const hit = (token: string, text: string, line: number): Hit => ({ part: name, cents: parseMoney(token), text, line, ...(token.includes('+') ? { plus: true } : {}) });
   return {
     name,
     optional,
     find: ({ lines }) => {
       for (let i = 0; i < lines.length; i += 1) {
         const m = sameLine.exec(lines[i]);
-        if (m) return { part: name, cents: parseMoney(m[1]), text: lines[i], line: i + 1 };
+        if (m) return hit(m[1], lines[i], i + 1);
       }
       for (let i = 0; i < lines.length; i += 1) {
         if (!alone.test(lines[i])) continue;
-        for (const j of [i - 1, i + 1]) {
+        for (const j of near.map(n => i + n)) {
           const m = leading.exec(lines[j] ?? '');
-          if (m) return { part: name, cents: parseMoney(m[1]), text: `${lines[i]} | ${lines[j]}`, line: j + 1 };
+          if (m) return hit(m[1], `${lines[i]} | ${lines[j]}`, j + 1);
         }
       }
       return null;
@@ -117,12 +120,12 @@ function label(name: string, re: RegExp, optional = false): Part {
   };
 }
 
-/** The tokens (split on 2+ spaces) of the first line that starts with "$" within 4 lines under the header. */
+/** The tokens (split on 2+ spaces) of the first line that starts with an amount ("$", or a credit "-$", "CR$", "($") within 4 lines under the header. */
 function columnTokens(lines: string[], header: RegExp): { tokens: string[]; text: string; line: number } | null {
   for (let i = 0; i < lines.length; i += 1) {
     if (!header.test(lines[i])) continue;
     for (let j = i + 1; j <= i + 4 && j < lines.length; j += 1) {
-      if (/^\$/.test(lines[j])) return { tokens: lines[j].split(/\s{2,}/), text: `${lines[i]} | ${lines[j]}`, line: j + 1 };
+      if (/^(?:CR\s?)?[-+]?\s?\(?\$/.test(lines[j])) return { tokens: lines[j].split(/\s{2,}/), text: `${lines[i]} | ${lines[j]}`, line: j + 1 };
     }
   }
   return null;
@@ -194,15 +197,17 @@ function dateColumn(header: RegExp, index: number): DateFinder {
 
 const after = (labelSource: string) => new RegExp(String.raw`${labelSource}\s*:?\s*(${DATE})`);
 const rangeEnd = (prefix: string) => new RegExp(String.raw`${prefix}\s*${DATE}\s*[-–—]\s*(${DATE})`);
-/** The end of a statement period printed as "May 20 - June 19, 2026" (Apple, BofA). */
-const PERIOD_END = /[A-Z][a-z]{2,8} \d{1,2}\s*[-–—]\s*([A-Z][a-z]{2,8} \d{1,2}, \d{4})/;
+/** The end of a statement period printed as "May 20 - June 19, 2026" or "Dec 20, 2026 - Jan 19, 2027" (Apple, BofA). */
+const PERIOD_END = /[A-Z][a-z]{2,8} \d{1,2}(?:, \d{4})?\s*[-–—]\s*([A-Z][a-z]{2,8} \d{1,2}, \d{4})/;
 
 // ---- issuers ----------------------------------------------------------------------------------------
 
 type Issuer = {
   id: IssuerId;
   bank: string;
-  /** Matched against page 1 only: later pages hold transactions that can name other banks. */
+  /** The bank's own web address, looked for before any name: page 1 can mention another bank by name (Apple prints none). */
+  site?: RegExp;
+  /** The bank's name. Both are matched against page 1 first: later pages hold transactions that can name other banks. */
   detect: RegExp;
   card: (text: string) => string;
   last4: (text: string) => string;
@@ -214,6 +219,8 @@ type Issuer = {
 
 const clean = (s: string) => s.replace(/[®™`]/g, '').replace(/\s+/g, ' ').trim();
 const titleCase = (s: string) => s.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
+/** A card number as four groups of four digits or X; whatever the PDF merged after it on the line is not part of it. */
+const CARD_NUMBER = String.raw`((?:[\dX]{4} *){3}[\dX]{4})`;
 const lastDigits = (s: string | undefined) => (s ?? '').replace(/\D/g, '').slice(-4);
 
 const CHASE_CARDS = /\b(CHASE FREEDOM(?: UNLIMITED| FLEX)?|SAPPHIRE (?:PREFERRED|RESERVE)|PRIME VISA|AMAZON(?: PRIME)? VISA|INK BUSINESS (?:CASH|UNLIMITED|PREFERRED)|CHASE SLATE(?: EDGE)?)\b/i;
@@ -243,6 +250,7 @@ export const ISSUERS: Issuer[] = [
   {
     id: 'amex',
     bank: 'American Express',
+    site: /americanexpress\.com/i,
     detect: /American Express/,
     card: text => clean(/^(.+?) from American Express/m.exec(text)?.[1] ?? 'Card'),
     last4: text => lastDigits(/Account Ending\s+([\d-]+)/.exec(text)?.[1]),
@@ -264,7 +272,8 @@ export const ISSUERS: Issuer[] = [
   {
     id: 'capital-one',
     bank: 'Capital One',
-    detect: /capitalone\.com|Capital One/,
+    site: /capitalone\.com/i,
+    detect: /Capital One/,
     card: text => clean(/^(.+?) Credit Card \|/m.exec(text)?.[1] ?? 'Card'),
     last4: text => /ending in (\d{4})/.exec(text)?.[1] ?? '',
     dates: {
@@ -284,7 +293,8 @@ export const ISSUERS: Issuer[] = [
   {
     id: 'citi',
     bank: 'Citi',
-    detect: /citicards\.com|\bCiti\b.*Card/,
+    site: /citicards\.com/i,
+    detect: /\bCiti\b.*Card/,
     card: text => clean(/^(Citi\b.*?Card)\b/m.exec(text)?.[1] ?? 'Card'),
     last4: text => /Account number ending in:?\s*(\d{4})/.exec(text)?.[1] ?? '',
     dates: {
@@ -304,9 +314,10 @@ export const ISSUERS: Issuer[] = [
   {
     id: 'bofa',
     bank: 'Bank of America',
-    detect: /bankofamerica\.com|Bank of America/,
+    site: /bankofamerica\.com/i,
+    detect: /Bank of America/,
     card: text => clean(/^(.+)\n\s*Account#/m.exec(text)?.[1] ?? 'Card'),
-    last4: text => lastDigits(/Account#\s*([\dX ]+)/.exec(text)?.[1]),
+    last4: text => lastDigits(new RegExp(String.raw`Account#\s*${CARD_NUMBER}`).exec(text)?.[1]),
     dates: {
       // the label with its date, else the date alone on the next line, else the end of the statement period
       closingDate: firstDate(dateAt(after('Statement Closing Date')), dateBelow('Statement Closing Date'), dateAt(PERIOD_END)),
@@ -329,12 +340,13 @@ export const ISSUERS: Issuer[] = [
   {
     id: 'chase',
     bank: 'Chase',
+    site: /chase\.com/i,
     detect: /chase\.com/i,
     card: text => {
       const m = CHASE_CARDS.exec(text);
       return m ? titleCase(m[1]).replace(/^Chase /, '') : 'Card';
     },
-    last4: text => lastDigits(/Account Number:\s*([\dX ]+)/i.exec(text)?.[1]),
+    last4: text => lastDigits(new RegExp(String.raw`Account Number:\s*${CARD_NUMBER}`, 'i').exec(text)?.[1]),
     dates: {
       closingDate: dateAt(rangeEnd('Opening/Closing Date')),
       dueDate: dateAt(after('Payment Due Date')),
@@ -350,7 +362,8 @@ export const ISSUERS: Issuer[] = [
       fees: [label('Fees Charged', /Fees Charged/)],
       interest: [label('Interest Charged', /Interest Charged/)],
       newBalance: [label('New Balance', /New Balance/)],
-      minimumPayment: [label('Minimum Payment Due', /Minimum Payment Due/)],
+      // never the line above the label: that is the New Balance
+      minimumPayment: [label('Minimum Payment Due', /Minimum Payment Due/, false, [1, 2])],
     },
   },
 ];
@@ -387,7 +400,8 @@ export const noPaymentBanks = (): string[] => ISSUERS.filter(i => !!i.noPayment)
 
 export function detectIssuer(text: string): Issuer | null {
   const page1 = text.split('\f')[0];
-  return ISSUERS.find(i => i.detect.test(page1)) ?? ISSUERS.find(i => i.detect.test(text)) ?? null;
+  const find = (t: string) => ISSUERS.find(i => i.site?.test(t)) ?? ISSUERS.find(i => i.detect.test(t));
+  return find(page1) ?? find(text) ?? null;
 }
 
 // ---- the engine -------------------------------------------------------------------------------------
@@ -395,17 +409,22 @@ export function detectIssuer(text: string): Issuer | null {
 /**
  * Previous Balance - Payments & Credits + Purchases & Charges + Fees + Interest, compared with the New Balance to the cent.
  * The Statement Balance (what to pay for no interest) is required too and, with a New Balance above 0, must lie between
- * $0.00 and the New Balance: Apple's comes from its own column, which the balance check does not cover.
+ * $0.00 and the New Balance: Apple's comes from its own column, which the balance check does not cover. Nor does it cover
+ * the minimum and the due date: a minimum above the New Balance or a due date before the closing date is a wrong line.
  */
 export function verify(s: Pick<Statement, FieldKey | DateKey> & { noPayment?: boolean }): Verification {
   const required: (FieldKey | DateKey)[] = ['previousBalance', 'payments', 'purchases', 'fees', 'interest', 'newBalance', 'minimumPayment', 'statementBalance', 'closingDate', 'dueDate'];
   // "Payment Not Required" in place of the due date is a found value, not a missing one
   const missing = required.filter(k => s[k] === null && !(k === 'dueDate' && s.noPayment)).map(k => (k in FIELD_LABELS ? FIELD_LABELS[k as FieldKey] : DATE_LABELS[k as DateKey]));
-  const { previousBalance: p, payments: pay, purchases: buy, fees, interest, newBalance, statementBalance } = s;
+  const { previousBalance: p, payments: pay, purchases: buy, fees, interest, newBalance, minimumPayment, statementBalance, closingDate, dueDate } = s;
   const problems: string[] = [];
   if (newBalance !== null && newBalance > 0 && statementBalance !== null && (statementBalance < 0 || statementBalance > newBalance)) {
     problems.push('Statement Balance is outside $0.00 to the New Balance');
   }
+  if (newBalance !== null && minimumPayment !== null && (minimumPayment < 0 || minimumPayment > Math.max(newBalance, 0))) {
+    problems.push('Minimum Payment Due is outside $0.00 to the New Balance');
+  }
+  if (closingDate !== null && dueDate !== null && dueDate < closingDate) problems.push('Payment Due Date is before the Statement Closing Date');
   if (p === null || pay === null || buy === null || fees === null || interest === null) return { status: 'UNVERIFIED', calculated: null, diff: null, missing, problems };
   const calculated = p - pay + buy + fees + interest;
   const diff = newBalance === null ? null : newBalance - calculated;
@@ -431,8 +450,9 @@ export function parseStatement(fileName: string, text: string): Statement {
       const hit = part.find(ctx);
       if (hit && hit.cents !== null) {
         hits[key].push(hit);
-        // payments are printed with a minus (or none), each part on its own: the formula subtracts the amount
-        if (sum !== null) sum += key === 'payments' ? Math.abs(hit.cents) : hit.cents;
+        // payments are printed with a minus (or none), each part on its own: the formula subtracts the amount.
+        // An explicit plus is a returned payment: it is owed again, so it counts against the others
+        if (sum !== null) sum += key !== 'payments' ? hit.cents : hit.plus ? -Math.abs(hit.cents) : Math.abs(hit.cents);
       } else if (part.optional) {
         hits[key].push({ part: part.name, cents: 0, text: '', line: 0, note: 'not on the statement: 0' });
       } else {
@@ -448,9 +468,9 @@ export function parseStatement(fileName: string, text: string): Statement {
   }
   const dateHits = { closingDate: issuer.dates.closingDate(ctx), dueDate: issuer.dates.dueDate(ctx) };
   const dates = { closingDate: dateHits.closingDate?.iso ?? null, dueDate: dateHits.dueDate?.iso ?? null };
-  // no due date, the statement says no payment is required and the minimum is $0.00: nothing to pay, not a parsing error
+  // no due date, the statement says no payment is required, the minimum is $0.00 and nothing is owed: not a parsing error
   let noPayment = false;
-  if (!dates.dueDate && issuer.noPayment && values.minimumPayment === 0) {
+  if (!dates.dueDate && issuer.noPayment && values.minimumPayment === 0 && values.newBalance !== null && values.newBalance <= 0) {
     const line = ctx.lines.findIndex(l => issuer.noPayment?.test(l));
     if (line >= 0) {
       noPayment = true;
