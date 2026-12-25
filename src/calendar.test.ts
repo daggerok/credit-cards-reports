@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, test } from 'bun:test';
-import { addDays, buildIcs, googleUrl, outlookUrl, reminderFor } from './calendar';
+import { addDays, buildIcs, daysLabel, googleUrl, outlookUrl, pendingDays, reminderFor, tooLate, tooLateText } from './calendar';
 import { FIXTURES } from './fixtures';
 import { parseStatement, verify } from './parser';
 
@@ -80,5 +80,35 @@ describe('links', () => {
     expect(url.searchParams.get('enddt')).toBe('2026-10-31T09:30:00');
     expect(url.searchParams.get('subject')).toBe(reminder.title);
     expect(url.searchParams.get('body')).toStartWith('Напоминание за 1 день');
+  });
+});
+
+// the Chase fixture is due Nov 01, 2026; times without Z are the viewer's local time, as the reminders are
+describe('only reminders still ahead', () => {
+  const at = (time: string) => new Date(time);
+
+  test('a day whose 09:00 has passed is dropped', () => {
+    expect(pendingDays('2026-11-01', at('2026-10-20T12:00:00'))).toEqual([3, 1]);
+    expect(pendingDays('2026-11-01', at('2026-10-29T08:59:00'))).toEqual([3, 1]);
+    expect(pendingDays('2026-11-01', at('2026-10-29T09:00:00'))).toEqual([1]);
+    expect(pendingDays('2026-11-01', at('2026-10-31T08:00:00'))).toEqual([1]);
+    expect(pendingDays('2026-11-01', at('2026-10-31T10:00:00'))).toEqual([]);
+    expect(pendingDays('2026-11-01', at('2026-11-01T08:00:00'))).toEqual([]);
+    expect(daysLabel([3, 1])).toBe('3 days and 1 day');
+    expect(daysLabel([1])).toBe('1 day');
+  });
+
+  test('the .ics keeps the due date event and only the alarms ahead', () => {
+    const triggers = (time: string) => buildIcs([reminder], at(time)).match(/TRIGGER:[^\r]+/g);
+    expect(triggers('2026-10-30T12:00:00')).toEqual(['TRIGGER:-PT15H']);
+    expect(triggers('2026-11-01T14:00:00')).toBeNull();
+    expect(buildIcs([reminder], at('2026-11-01T14:00:00'))).toContain('DTSTART;VALUE=DATE:20261101');
+  });
+
+  test('the payments that are too late to remind are counted and said', () => {
+    expect(tooLate([reminder], at('2026-10-20T12:00:00'))).toBe(0);
+    expect(tooLateText([reminder], at('2026-10-20T12:00:00'))).toBe('');
+    expect(tooLateText([reminder], at('2026-11-01T14:00:00'))).toBe('1 payment is due too soon for a reminder: pay now');
+    expect(tooLateText([reminder, reminder], at('2026-11-01T14:00:00'))).toBe('2 payments are due too soon for a reminder: pay now');
   });
 });

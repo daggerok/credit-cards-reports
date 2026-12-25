@@ -16,7 +16,7 @@
 // =========================================================================
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { addDays, buildIcs, googleUrl, outlookUrl, reminderFor, REMIND_DAYS_BEFORE } from './calendar';
+import { addDays, buildIcs, daysLabel, googleUrl, outlookUrl, pendingDays, reminderFor, tooLate, tooLateText } from './calendar';
 import { DATE_LABELS, FIELD_LABELS, parseStatement, UnknownIssuerError, type DateKey, type FieldKey, type Statement } from './parser';
 import { emptyStateText } from './empty-state';
 import { addFiles, loadStatus, settle, withoutRepeats, type Entry } from './files';
@@ -154,11 +154,14 @@ function CalendarButtons({ s, remind, today }: { s: Statement; remind: RemindAmo
   const past = paymentState(s, today) === 'overdue';
   const reminder = past ? null : reminderFor(s, remind);
   const off = !reminder;
+  const days = reminder ? pendingDays(reminder.dueDate) : [];
   const missing = reminder || past ? [] : reminderMissing(s, remind);
   const link = (href: string, text: string, title: string) => (
     <a className={BTN_SMALL} href={off ? undefined : href} target="_blank" rel="noopener noreferrer" aria-disabled={off} title={title}>{text}</a>
   );
-  const note = reminder ? <>Reminder 3 days and 1 day before the due date: <span className="font-medium text-slate-700 dark:text-slate-200">{reminder.title}</span></>
+  const title = reminder && <span className="font-medium text-slate-700 dark:text-slate-200">{reminder.title}</span>;
+  const note = reminder ? days.length ? <>Reminder {daysLabel(days)} before the due date: {title}</>
+      : <><span className="font-semibold text-rose-600 dark:text-rose-400">⚠ Too late for a reminder, pay now</span> (the .ics only marks the due date, with no alarm): {title}</>
     : past ? 'The Payment Due Date has passed: no reminder'
     : missing.length ? <span className="font-semibold text-rose-600 dark:text-rose-400">⚠ {missing.join(' and ')} {NOT_FOUND}: no reminder, look it up in the statement and add the payment to your calendar yourself</span>
     : 'Nothing to pay: no reminder';
@@ -167,11 +170,11 @@ function CalendarButtons({ s, remind, today }: { s: Statement; remind: RemindAmo
       <div className="text-xs text-slate-500 dark:text-slate-400">{note}</div>
       <div className="flex flex-wrap items-center gap-1.5">
       <button type="button" className={BTN_SMALL} disabled={off} aria-disabled={off}
-        title="One all-day event on the Payment Due Date with alarms at 09:00 3 days and 1 day before (Apple Calendar, Outlook, any iCal app)"
+        title={`One all-day event on the Payment Due Date ${days.length ? `with alarms at 09:00 ${daysLabel(days)} before` : 'with no alarm'} (Apple Calendar, Outlook, any iCal app)`}
         onClick={() => reminder && download(`${safeName(cardLabel(s))}-${s.dueDate}.ics`, buildIcs([reminder]), 'text/calendar')}>
         Apple Calendar / Outlook / iCal (.ics)
       </button>
-      {reminder ? REMIND_DAYS_BEFORE.map(days => (
+      {reminder ? days.map(days => (
         <span key={days} className="contents">
           {link(googleUrl(reminder, days), `Google · ${days}d before`, `Google Calendar: an event at 09:00 on ${formatDate(addDays(reminder.dueDate, -days))}`)}
           {link(outlookUrl(reminder, days), `Outlook.com · ${days}d before`, `Outlook.com: an event at 09:00 on ${formatDate(addDays(reminder.dueDate, -days))}`)}
@@ -468,13 +471,16 @@ function App() {
   // statements whose due date or amount was not found get no reminder: say so instead of leaving them out silently
   const leftOut = statements.filter(s => (!s.dueDate || isAhead(s, today)) && reminderMissing(s, remind).length).length;
   const leftOutText = leftOut ? `${leftOut} statement${leftOut === 1 ? '' : 's'} left out: Payment Due Date or amount not found in the PDF` : '';
+  const upcomingList = statements.filter(s => isAhead(s, today)).map(s => reminderFor(s, remind)).filter(r => r !== null);
+  const upcomingReminders = upcomingList.length;
+  const late = tooLate(upcomingList);
   const addAllToCalendar = () => {
-    const reminders = statements.filter(s => isAhead(s, today)).map(s => reminderFor(s, remind)).filter(r => r !== null);
-    if (!reminders.length) return;
-    download(`credit-cards-payments-${today}.ics`, buildIcs(reminders), 'text/calendar');
-    setStatus(`${reminders.length} payment${reminders.length === 1 ? '' : 's'} in credit-cards-payments-${today}.ics${leftOutText ? `; ${leftOutText}` : ''}`);
+    if (!upcomingList.length) return;
+    const now = new Date();
+    download(`credit-cards-payments-${today}.ics`, buildIcs(upcomingList, now), 'text/calendar');
+    const notes = [tooLateText(upcomingList, now), leftOutText].filter(Boolean).map(t => `; ${t}`).join('');
+    setStatus(`${upcomingList.length} payment${upcomingList.length === 1 ? '' : 's'} in credit-cards-payments-${today}.ics${notes}`);
   };
-  const upcomingReminders = statements.filter(s => isAhead(s, today) && reminderFor(s, remind)).length;
 
   // drag and drop on the whole page, same as fidelity-reports
   useEffect(() => {
@@ -604,8 +610,8 @@ function App() {
                 <button type="button" disabled={!entries.length} onClick={() => { keep([]); setStatus('Files cleared'); }} className={BTN_SLATE} title="Forget the loaded files (until then they stay in this browser over a reload)">Clear</button>
                 <button type="button" disabled={!upcomingReminders} onClick={addAllToCalendar}
                   className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded-lg text-sm font-medium transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-600"
-                  title={`One .ics file with every upcoming payment: an all-day event on each Payment Due Date with alarms 3 days and 1 day before${leftOutText ? ` (${leftOutText})` : ''}`}>
-                  Add all payments to calendar{upcomingReminders ? ` (${upcomingReminders})` : ''}
+                  title={`One .ics file with every upcoming payment: an all-day event on each Payment Due Date with alarms 3 days and 1 day before${late ? ` (${tooLateText(upcomingList)})` : ''}${leftOutText ? ` (${leftOutText})` : ''}`}>
+                  Add all payments to calendar{upcomingReminders ? ` (${upcomingReminders}${late ? `, ${late} too late to remind` : ''})` : ''}
                 </button>
               </div>
             </div>
