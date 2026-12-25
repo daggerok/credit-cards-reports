@@ -44,7 +44,7 @@ function unverifiedNote(s: Statement): string[] {
 }
 
 /**
- * "Оплатить $224.57 по карте Chase Freedom Unlimited ·1715 (Due Date: Nov 01, 2026)", with "⚠ " in front and the
+ * "Оплатить $164.00 по карте Chase Freedom Unlimited ·1111 (Due Date: Nov 01, 2026)", with "⚠ " in front and the
  * missing fields or the difference in the notes when the statement is UNVERIFIED; null when nothing is due.
  */
 export function reminderFor(s: Statement, mode: RemindAmount): Reminder | null {
