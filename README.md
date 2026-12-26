@@ -80,7 +80,3 @@ Layout (same shape as fidelity-reports):
 - `src/Guide.tsx`, `src/guide-data.ts`: the 📖 Guide window and its topics, search and field reference (built from `ISSUERS` and the labels of `src/parser.ts`); `src/Zoom.tsx` is the modal window (from fundamentals), `src/IconButtons.tsx` the top panel's icon buttons
 - `src/store.ts`: the loaded files kept over a reload (name and text, checked field by field when read back)
 - `scripts/check-private.ts`: the guard; `scripts/extract-text.ts`: the text of a PDF for writing a parser
-
-## License
-
-MIT
